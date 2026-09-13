@@ -22,7 +22,7 @@
 - [x] テンプレート
 - [x] CSV入出力
 - [x] 構文チェックと自動テスト（15件）
-- [x] Sitesへ公開（Version 4 / Deployment `appgdep_6aa6c5ab76408191ac0fa8f7b0a2efeb`）
+- [x] Sitesへ公開（Version 5 / Deployment `appgdep_6aa6c6f3e5c081919d56ea5de588a752`）
 
 ## Sites
 
