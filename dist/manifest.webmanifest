@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "日々 todo",
-  "short_name": "日々 todo",
+  "name": "Todo",
+  "short_name": "Todo",
   "description": "端末に保存してオフラインで使えるToDoリスト",
   "lang": "ja",
   "start_url": "./",

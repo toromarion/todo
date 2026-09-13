@@ -16,24 +16,14 @@ function notify(message, error = false) {
 }
 function render() {
   const done = view() === 'done', visible = orderTasks(tasks, done);
-  $('#today').textContent = new Intl.DateTimeFormat('ja-JP', {month:'long', day:'numeric', weekday:'long'}).format(new Date());
-  $('#page-title').replaceChildren(document.createTextNode(done ? '済' : 'やること'));
-  const dot = document.createElement('span'); dot.className = 'heading-dot'; dot.textContent = '.'; $('#page-title').append(dot);
-  $('#page-description').textContent = done ? 'できたことを、ここに。' : 'ひとつずつ、進めていこう。';
-  $('#todo-count').textContent = tasks.filter(t => !t.completedAt).length;
-  $('#done-count').textContent = tasks.filter(t => t.completedAt).length;
-  $('#list-count').textContent = visible.length;
-  $('#list-heading').firstChild.textContent = done ? '完了したタスク ' : 'すべてのタスク ';
-  $('#sort-label').lastChild.textContent = done ? '完了した順（新しい順）' : '期限が早い順';
-  $('#list-hint').textContent = done ? 'チェックを外すと「やること」に戻せます。' : 'タスク名をタップすると、メモが開きます。';
   document.querySelectorAll('[data-view]').forEach(link => { const active = link.dataset.view === view(); link.classList.toggle('active', active); if(active) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current'); });
   list.replaceChildren(); list.setAttribute('aria-busy', String(!ready)); $('#add-task').disabled = !ready;
-  if (!ready) { list.innerHTML = '<div class="empty-state"><div class="empty-icon" aria-hidden="true">…</div><h3>タスクを読み込んでいます</h3></div>'; return; }
+  if (!ready) { list.innerHTML = '<div class="empty-state"><p>読み込んでいます</p></div>'; return; }
   if (!visible.length) {
     list.innerHTML = done
-      ? '<div class="empty-state"><div class="empty-icon" aria-hidden="true">✓</div><h3>できたことが、ここに並びます。</h3><p>完了したタスクをいつでも振り返れます。</p></div>'
-      : '<div class="empty-state"><div class="empty-icon" aria-hidden="true">✓</div><h3>ここから、今日の一歩を。</h3><p>やることを追加して、頭の中をすっきり。<br>タスクは期限が早い順に並びます。</p><button class="secondary" id="empty-add">タスクを追加</button></div>';
-    $('#empty-add')?.addEventListener('click', openForm); return;
+      ? '<div class="empty-state"><p>完了したタスクはありません</p></div>'
+      : '<div class="empty-state"><p>タスクはありません</p></div>';
+    return;
   }
   for (const task of visible) {
     const row = document.createElement('article'); row.className = 'task-row'; row.dataset.id = task.id;
@@ -43,13 +33,15 @@ function render() {
     const content = document.createElement('div');
     const title = document.createElement('button'); title.className = 'task-title-button'; title.type = 'button'; title.setAttribute('aria-expanded', String(expanded.has(task.id))); title.setAttribute('aria-controls', `memo-${task.id}`);
     const name = document.createElement('span'); name.textContent = task.name; title.append(name); title.insertAdjacentHTML('beforeend', chevron);
+    const details = document.createElement('div'); details.id = `details-${task.id}`; details.className = 'task-details'; details.hidden = !expanded.has(task.id);
     const meta = document.createElement('div'); meta.className = 'task-meta';
     const due = document.createElement('span'), dateInfo = dueLabel(task.dueAt); due.className = `due-date ${done ? '' : dateInfo.status}`; due.innerHTML = calendar;
     const dueText = document.createElement('span'); dueText.textContent = (done ? '期限 ' : '') + dateInfo.text; due.append(dueText); meta.append(due);
-    if(task.memo) { const indicator = document.createElement('span'); indicator.className = 'memo-indicator'; indicator.textContent = 'メモあり'; meta.append(indicator); }
-    const memo = document.createElement('p'); memo.id = `memo-${task.id}`; memo.className = 'task-memo'; memo.textContent = task.memo || 'メモはありません。'; memo.hidden = !expanded.has(task.id);
-    title.addEventListener('click', () => { if(expanded.has(task.id)) expanded.delete(task.id); else expanded.add(task.id); memo.hidden = !expanded.has(task.id); title.setAttribute('aria-expanded', String(!memo.hidden)); });
-    content.append(title, meta, memo); row.append(check, content); list.append(row);
+    details.append(meta);
+    if(task.memo) { const memo = document.createElement('p'); memo.className = 'task-memo'; memo.textContent = task.memo; details.append(memo); }
+    title.setAttribute('aria-controls', details.id);
+    title.addEventListener('click', () => { if(expanded.has(task.id)) expanded.delete(task.id); else expanded.add(task.id); details.hidden = !expanded.has(task.id); title.setAttribute('aria-expanded', String(!details.hidden)); });
+    content.append(title, details); row.append(check, content); list.append(row);
   }
 }
 async function refresh() { tasks = await readTasks(); render(); }
@@ -101,7 +93,9 @@ form.addEventListener('submit', async event => {
 $('#add-task').addEventListener('click', openForm);
 document.querySelectorAll('.close-dialog').forEach(button => button.addEventListener('click', () => { if(!saving) dialog.close(); }));
 dialog.addEventListener('cancel', event => { if(saving) event.preventDefault(); });
-$('#install-help').addEventListener('click', () => $('#help-dialog').showModal());
+$('#app-menu').addEventListener('click', () => $('#menu-dialog').showModal());
+$('#close-menu').addEventListener('click', () => $('#menu-dialog').close());
+$('#install-help').addEventListener('click', () => { $('#menu-dialog').close(); $('#help-dialog').showModal(); });
 $('#close-help').addEventListener('click', () => $('#help-dialog').close());
 $('#retry-storage').addEventListener('click', () => location.reload());
 window.addEventListener('hashchange', render);
