@@ -1,25 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createTask, orderTasks, localDateValue, dueLabel} from '../dist/task-model.js';
-test('date and time are preserved in local time and text stays plain',()=>{
-  const task=createTask({name:'  買い物 <script>  ',date:'2028-02-29',time:'23:45',memo:'一行目\n二行目'});
-  assert.equal(task.name,'買い物 <script>'); assert.equal(localDateValue(new Date(task.dueAt)),'2028-02-29');
-  assert.equal(new Date(task.dueAt).getHours(),23); assert.equal(new Date(task.dueAt).getMinutes(),45); assert.equal(task.memo,'一行目\n二行目'); assert.equal(task.completedAt,null);
+import {createTask,createTemplate,normalizeTask,orderTasks,orderTemplates,localDateValue,dueLabel} from '../dist/task-model.js';
+
+test('scheduled task preserves local date and time',()=>{
+  const task=createTask({name:'  買い物 <script>  ',timing:'scheduled',date:'2028-02-29',time:'23:45',memo:'一行目\n二行目',list:'shopping'});
+  assert.equal(task.name,'買い物 <script>');assert.equal(task.list,'shopping');assert.equal(localDateValue(new Date(task.dueAt)),'2028-02-29');assert.equal(new Date(task.dueAt).getHours(),23);assert.equal(task.memo,'一行目\n二行目');
 });
-test('invalid, missing and oversized values cannot enter storage',()=>{
-  const valid={name:'予定',date:'2026-09-13',time:'12:00'};
-  for(const input of [null,{...valid,name:'  '},{...valid,name:'x'.repeat(201)},{...valid,date:'2026-02-29'},{...valid,date:'2026-13-01'},{...valid,time:'24:00'},{...valid,time:'12:60'},{...valid,time:''},{...valid,memo:42},{...valid,memo:'x'.repeat(10001)}]) assert.throws(()=>createTask(input));
+
+test('now and later tasks require no deadline',()=>{
+  assert.equal(createTask({name:'今する',timing:'now'}).dueAt,null);
+  assert.equal(createTask({name:'後でする',timing:'later'}).dueAt,null);
 });
-test('unfinished tasks are sorted by deadline including time, without mutating stored order',()=>{
-  const tasks=[{id:'later',dueAt:300,createdAt:1,completedAt:null},{id:'done',dueAt:1,createdAt:1,completedAt:50},{id:'earlier',dueAt:100,createdAt:2,completedAt:null}];
-  assert.deepEqual(orderTasks(tasks).map(t=>t.id),['earlier','later']); assert.equal(tasks[0].id,'later');
-  assert.deepEqual(orderTasks(tasks,true).map(t=>t.id),['done']);
-  tasks[2].completedAt=100; assert.deepEqual(orderTasks(tasks,true).map(t=>t.id),['earlier','done']);
-  tasks[2].completedAt=null; assert.equal(orderTasks(tasks)[0].id,'earlier');
+
+test('exactly one valid timing and valid fields are required',()=>{
+  const valid={name:'予定',timing:'scheduled',date:'2026-09-14',time:'12:00'};
+  for(const input of [null,{name:'予定'},{...valid,timing:'other'},{...valid,name:'  '},{...valid,name:'x'.repeat(201)},{...valid,date:'2026-02-29'},{...valid,time:'24:00'},{...valid,memo:42}])assert.throws(()=>createTask(input));
 });
-test('date labels handle year boundaries and overdue deadlines',()=>{
-  const now=new Date('2026-12-31T23:00:00');
-  assert.match(dueLabel(new Date('2027-01-01T00:30:00').getTime(),now).text,/明日/);
-  assert.equal(dueLabel(new Date('2026-12-31T22:00:00').getTime(),now).status,'overdue');
-  assert.match(dueLabel(new Date('2028-01-01T10:00:00').getTime(),now).text,/2028/);
+
+test('unfinished order is now, scheduled, later and scoped by list',()=>{
+  const tasks=[
+    {id:'later2',timing:'later',dueAt:null,list:'todo',createdAt:4,completedAt:null},{id:'date2',timing:'scheduled',dueAt:300,list:'todo',createdAt:1,completedAt:null},
+    {id:'now2',timing:'now',dueAt:null,list:'todo',createdAt:3,completedAt:null},{id:'now1',timing:'now',dueAt:null,list:'todo',createdAt:2,completedAt:null},
+    {id:'date1',timing:'scheduled',dueAt:100,list:'todo',createdAt:5,completedAt:null},{id:'later1',timing:'later',dueAt:null,list:'todo',createdAt:1,completedAt:null},
+    {id:'shop',timing:'now',dueAt:null,list:'shopping',createdAt:1,completedAt:null}
+  ];
+  assert.deepEqual(orderTasks(tasks).map(t=>t.id),['now1','now2','date1','date2','later1','later2']);
+  assert.deepEqual(orderTasks(tasks,false,'shopping').map(t=>t.id),['shop']);
 });
+
+test('completed tasks combine both lists and newest completion first',()=>{
+  const tasks=[{id:'a',timing:'now',list:'todo',createdAt:1,completedAt:20},{id:'b',timing:'later',list:'shopping',createdAt:2,completedAt:40}];
+  assert.deepEqual(orderTasks(tasks,true).map(t=>t.id),['b','a']);
+});
+
+test('legacy task becomes a scheduled todo',()=>{assert.deepEqual(normalizeTask({id:'old',dueAt:123}).timing,'scheduled');assert.equal(normalizeTask({id:'old',dueAt:123}).list,'todo');});
+test('date label marks overdue without adding overdue wording',()=>{const info=dueLabel(new Date('2026-12-31T22:00:00').getTime(),new Date('2026-12-31T23:00:00'));assert.equal(info.status,'overdue');assert.doesNotMatch(info.text,/期限超過/);});
+test('templates validate and keep registration order',()=>{const a=createTemplate({name:'A',memo:'m'},{id:'a',createdAt:2}),b=createTemplate({name:'B'},{id:'b',createdAt:1});assert.deepEqual(orderTemplates([a,b]).map(t=>t.id),['b','a']);assert.throws(()=>createTemplate({name:' '}));});

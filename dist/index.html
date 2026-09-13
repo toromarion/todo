@@ -1,38 +1,43 @@
 <!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#183d3d">
-  <meta name="description" content="タスクとメモを端末に保存。オフラインでも使える、期限順のToDoリスト。">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Todo">
-  <title>Todo</title>
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./app.js"></script>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#183d3d"><meta name="description" content="端末に保存してオフラインでも使えるTodoアプリ。">
+  <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Todo">
+  <title>Todo</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><link rel="stylesheet" href="./styles.css"><script type="module" src="./app.js"></script>
 </head>
 <body>
   <div class="app-shell">
-    <aside class="sidebar">
-      <nav aria-label="タスクの画面">
-        <a class="nav-item active" href="#todo" data-view="todo" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 9h8M8 15h5"/></svg><span>やること</span></a>
-        <a class="nav-item" href="#done" data-view="done"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m8 12 3 3 5-6"/></svg><span>済</span></a>
-      </nav>
-    </aside>
+    <aside class="sidebar"><nav aria-label="タスクの画面">
+      <a class="nav-item active" href="#todo" data-view="todo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 9h8M8 15h5"/></svg><span>やること</span></a>
+      <a class="nav-item" href="#shopping" data-view="shopping"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg><span>買い物</span></a>
+      <a class="nav-item" href="#done" data-view="done"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m8 12 3 3 5-6"/></svg><span>済</span></a>
+    </nav></aside>
     <main id="main-content">
-      <header class="page-actions"><button class="icon-action menu-button" id="app-menu" aria-label="メニューを開く" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button><button class="primary add-button" id="add-task" aria-label="タスクを追加"><span class="plus" aria-hidden="true">＋</span></button></header>
-      <div id="storage-error" class="error-banner" role="alert" hidden>端末の保存領域を開けませんでした。ブラウザの保存設定を確認して、再読み込みしてください。<button id="retry-storage">再読み込み</button></div>
-      <section class="task-section" aria-label="タスク一覧"><div id="task-list" aria-busy="true"><div class="empty-state"><p>読み込んでいます</p></div></div></section>
+      <header class="page-actions"><button class="icon-action" id="app-menu" aria-label="メニューを開く"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button><button class="primary add-button" id="add-task" aria-label="追加"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></header>
+      <div id="storage-error" class="error-banner" role="alert" hidden>端末の保存領域を開けませんでした。<button id="retry-storage">再読み込み</button></div>
+      <section class="task-section" aria-label="一覧"><div id="task-list" aria-busy="true"><div class="empty-state"><p>読み込んでいます</p></div></div></section>
     </main>
   </div>
-  <dialog id="task-dialog" aria-labelledby="form-title"><form id="task-form"><div class="dialog-heading"><h2 id="form-title">タスクを追加</h2><button type="button" class="icon-button close-dialog" aria-label="登録画面を閉じる">×</button></div><input id="task-name" name="name" maxlength="200" required autocomplete="off" aria-label="タスク名"><fieldset><legend>期限</legend><div class="date-fields"><div><label class="field-caption" for="task-date">日付</label><input type="date" id="task-date" name="date" required></div><div><label class="field-caption" for="task-time">時刻</label><input type="time" id="task-time" name="time" required></div></div></fieldset><label for="task-memo">メモ</label><textarea id="task-memo" name="memo" rows="5" maxlength="10000"></textarea><p id="form-error" class="form-error" role="alert" hidden></p><div class="form-footer"><button type="button" class="secondary close-dialog">キャンセル</button><button type="submit" class="primary" id="save-task">追加する</button></div></form></dialog>
-  <dialog id="menu-dialog" aria-labelledby="menu-title"><div class="dialog-heading"><h2 id="menu-title">メニュー</h2><button class="icon-button" id="close-menu" aria-label="メニューを閉じる">×</button></div><div class="menu-list"><button id="install-help"><span>ホーム画面に追加する</span><span aria-hidden="true">›</span></button></div><div class="storage-status"><span>この端末に保存</span><span id="connection-status">オフラインの準備をしています</span></div></dialog>
-  <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading"><h2 id="help-title">ホーム画面に追加</h2><button class="icon-button" id="close-help" aria-label="説明を閉じる">×</button></div><p>iPhoneのSafariでこのアプリを開きます。</p><ol><li>Safariのメニューから「共有」を開く</li><li>「ホーム画面に追加」を選ぶ</li><li>「追加」をタップする</li></ol><p>追加したアイコンから、アプリのように起動できます。初回はオンラインで開いてください。</p><p class="help-note" id="offline-readiness">オフラインの準備を確認しています。</p><p class="help-note">タスクはこの端末・ブラウザに保存されます。ブラウザのデータを消去するとタスクも消えます。端末間の同期や期限の通知はありません。</p></dialog>
-  <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-message"></span></div>
-  <noscript>このアプリを使うには、JavaScriptを有効にしてください。</noscript>
-</body>
-</html>
+
+  <dialog id="task-dialog" aria-labelledby="form-title"><form id="task-form">
+    <div class="dialog-heading"><h2 id="form-title">タスクを追加</h2><button type="button" class="icon-button close-task" aria-label="閉じる">×</button></div>
+    <input id="task-name" name="name" maxlength="200" required autocomplete="off" aria-label="タスク名">
+    <fieldset class="timing-field"><legend class="sr-only">登録する時期</legend><div class="timing-options">
+      <label><input type="radio" name="timing" value="now"><span>すぐ</span></label>
+      <label><input type="radio" name="timing" value="scheduled"><span>期限</span></label>
+      <label><input type="radio" name="timing" value="later"><span>あとで</span></label>
+    </div><div class="date-fields" id="date-fields" hidden><div><label class="field-caption" for="task-date">日付</label><input type="date" id="task-date" name="date"></div><div><label class="field-caption" for="task-time">時刻</label><input type="time" id="task-time" name="time"></div></div></fieldset>
+    <label for="task-memo">メモ</label><textarea id="task-memo" name="memo" rows="5" maxlength="10000"></textarea>
+    <p id="form-error" class="form-error" role="alert" hidden></p><div class="form-footer"><button type="button" class="secondary close-task">キャンセル</button><button type="submit" class="primary" id="save-task">追加する</button></div>
+  </form></dialog>
+
+  <dialog id="template-dialog" aria-labelledby="template-form-title"><form id="template-form"><div class="dialog-heading"><h2 id="template-form-title">テンプレートを追加</h2><button type="button" class="icon-button close-template" aria-label="閉じる">×</button></div><input name="name" maxlength="200" required autocomplete="off" aria-label="タスク名"><label for="template-memo">メモ</label><textarea id="template-memo" name="memo" rows="5" maxlength="10000"></textarea><p id="template-error" class="form-error" role="alert" hidden></p><div class="form-footer"><button type="button" class="secondary close-template">キャンセル</button><button type="submit" class="primary" id="save-template">追加する</button></div></form></dialog>
+
+  <dialog id="action-dialog" aria-labelledby="action-title"><div class="dialog-heading"><h2 id="action-title">操作を選ぶ</h2><button class="icon-button" id="close-action" aria-label="閉じる">×</button></div><p id="action-name" class="action-name"></p><div class="action-buttons"><button class="secondary" id="edit-item">編集</button><button class="danger" id="delete-item">削除</button></div></dialog>
+
+  <dialog id="menu-dialog" aria-labelledby="menu-title"><div class="dialog-heading"><h2 id="menu-title">メニュー</h2><button class="icon-button" id="close-menu" aria-label="閉じる">×</button></div><div class="menu-list"><button id="open-templates"><span>テンプレート</span><span>›</span></button><button id="export-csv"><span>エクスポート</span><span>›</span></button><button id="import-csv"><span>インポート</span><span>›</span></button><button id="install-help"><span>ホーム画面に追加する</span><span>›</span></button></div><input id="csv-file" type="file" accept=".csv,text/csv" hidden><div class="storage-status"><span>この端末に保存</span><span id="connection-status">オフラインの準備をしています</span></div></dialog>
+  <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading"><h2 id="help-title">ホーム画面に追加</h2><button class="icon-button" id="close-help" aria-label="閉じる">×</button></div><p>iPhoneのSafariでこのアプリを開きます。</p><ol><li>Safariの「共有」を開く</li><li>「ホーム画面に追加」を選ぶ</li><li>「追加」をタップする</li></ol><p class="help-note" id="offline-readiness">オフラインの準備を確認しています。</p></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-message"></span><button id="toast-action" hidden></button></div>
+  <noscript>JavaScriptを有効にしてください。</noscript>
+</body></html>

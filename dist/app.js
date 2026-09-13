@@ -1,124 +1,160 @@
-import {openDatabase, readTasks, addTask, setTaskCompleted, readDraft, saveDraft} from './db.js';
-import {createTask, orderTasks, localDateValue, dueLabel} from './task-model.js';
-const $ = selector => document.querySelector(selector);
-const dialog = $('#task-dialog'), form = $('#task-form'), list = $('#task-list');
-let tasks = [], expanded = new Set(), ready = false, saving = false, draftQueue = Promise.resolve(), toastTimer, offlineReady = false;
-const pending = new Set();
-const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('hibi-todo-changes') : null;
-const view = () => location.hash === '#done' ? 'done' : 'todo';
-const svg = paths => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
-const calendar = svg('<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4m8-4v4M4 11h16"/>');
-const chevron = svg('<path d="m7 10 5 5 5-5"/>');
-function notify(message, error = false) {
-  clearTimeout(toastTimer); $('#toast-message').textContent = message;
-  $('#toast').classList.toggle('error', error); $('#toast').hidden = false;
-  toastTimer = setTimeout(() => { $('#toast').hidden = true; }, error ? 7000 : 3500);
+import {openDatabase,readTasks,readTemplates,addTask,updateTask,deleteTask,addTemplate,updateTemplate,deleteTemplate,setTaskCompleted,readDraft,saveDraft,clearDraft,importRecords} from './db.js';
+import {createTask,createTemplate,normalizeTask,orderTasks,orderTemplates,localDateValue,dueLabel} from './task-model.js';
+
+const $=selector=>document.querySelector(selector);
+const taskDialog=$('#task-dialog'),taskForm=$('#task-form'),templateDialog=$('#template-dialog'),templateForm=$('#template-form'),list=$('#task-list');
+let tasks=[],templates=[],expanded=new Set(),ready=false,saving=false,draftQueue=Promise.resolve(),toastTimer,offlineReady=false;
+let formState={mode:'create',item:null,returnView:'todo',list:'todo'},actionTarget=null;
+const pending=new Set();
+const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('hibi-todo-changes'):null;
+const views=new Set(['todo','shopping','done','templates']);
+const view=()=>{const name=location.hash.replace('#','');return views.has(name)?name:'todo';};
+const svg=paths=>`<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+const calendar=svg('<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4m8-4v4M4 11h16"/>');
+const chevron=svg('<path d="m7 10 5 5 5-5"/>');
+
+function notify(message,{error=false,actionLabel='',onAction=null,duration=4000}={}){
+  clearTimeout(toastTimer);$('#toast-message').textContent=message;$('#toast').classList.toggle('error',error);$('#toast').hidden=false;
+  const button=$('#toast-action');button.hidden=!actionLabel;button.textContent=actionLabel;button.onclick=onAction?async()=>{button.disabled=true;try{await onAction();$('#toast').hidden=true;}finally{button.disabled=false;}}:null;
+  toastTimer=setTimeout(()=>{$('#toast').hidden=true;},error?7000:duration);
 }
-function render() {
-  const done = view() === 'done', visible = orderTasks(tasks, done);
-  document.querySelectorAll('[data-view]').forEach(link => { const active = link.dataset.view === view(); link.classList.toggle('active', active); if(active) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current'); });
-  list.replaceChildren(); list.setAttribute('aria-busy', String(!ready)); $('#add-task').disabled = !ready;
-  if (!ready) { list.innerHTML = '<div class="empty-state"><p>読み込んでいます</p></div>'; return; }
-  if (!visible.length) {
-    list.innerHTML = done
-      ? '<div class="empty-state"><p>完了したタスクはありません</p></div>'
-      : '<div class="empty-state"><p>タスクはありません</p></div>';
-    return;
-  }
-  for (const task of visible) {
-    const row = document.createElement('article'); row.className = 'task-row'; row.dataset.id = task.id;
-    const check = document.createElement('button'); check.type = 'button'; check.className = `check-task${done ? ' is-done' : ''}`;
-    check.setAttribute('role', 'checkbox'); check.setAttribute('aria-checked', String(done)); check.setAttribute('aria-label', `${task.name}を${done ? '未完了に戻す' : '完了にする'}`); check.disabled = pending.has(task.id);
-    check.addEventListener('click', () => complete(task.id, !done).catch(() => {}));
-    const content = document.createElement('div');
-    const title = document.createElement('button'); title.className = 'task-title-button'; title.type = 'button'; title.setAttribute('aria-expanded', String(expanded.has(task.id))); title.setAttribute('aria-controls', `memo-${task.id}`);
-    const name = document.createElement('span'); name.textContent = task.name; title.append(name); title.insertAdjacentHTML('beforeend', chevron);
-    const details = document.createElement('div'); details.id = `details-${task.id}`; details.className = 'task-details'; details.hidden = !expanded.has(task.id);
-    const meta = document.createElement('div'); meta.className = 'task-meta';
-    const due = document.createElement('span'), dateInfo = dueLabel(task.dueAt); due.className = `due-date ${done ? '' : dateInfo.status}`; due.innerHTML = calendar;
-    const dueText = document.createElement('span'); dueText.textContent = (done ? '期限 ' : '') + dateInfo.text; due.append(dueText); meta.append(due);
-    details.append(meta);
-    if(task.memo) { const memo = document.createElement('p'); memo.className = 'task-memo'; memo.textContent = task.memo; details.append(memo); }
-    title.setAttribute('aria-controls', details.id);
-    title.addEventListener('click', () => { if(expanded.has(task.id)) expanded.delete(task.id); else expanded.add(task.id); details.hidden = !expanded.has(task.id); title.setAttribute('aria-expanded', String(!details.hidden)); });
-    content.append(title, details); row.append(check, content); list.append(row);
-  }
+
+function setExpandedButton(title,details,id){
+  title.addEventListener('click',event=>{if(title.dataset.longPressed==='true'){title.dataset.longPressed='false';event.preventDefault();return;}expanded.has(id)?expanded.delete(id):expanded.add(id);details.hidden=!expanded.has(id);title.setAttribute('aria-expanded',String(!details.hidden));});
 }
-async function refresh() { tasks = await readTasks(); render(); }
-async function complete(id, completed) {
-  if (!ready) throw new Error('保存領域の準備ができていません。');
-  if (typeof id !== 'string' || typeof completed !== 'boolean') throw new Error('タスクIDと完了状態を確認してください。');
-  if(pending.has(id)) throw new Error('このタスクを保存中です。');
-  const activeRow = document.activeElement?.closest('.task-row');
-  const focusedIndex = activeRow?.dataset.id === id ? [...list.children].indexOf(activeRow) : -1;
-  pending.add(id); render();
-  try {
-    const updated = await setTaskCompleted(id, completed);
-    tasks = tasks.map(task => task.id === id ? updated : task); render(); channel?.postMessage('changed');
-    notify(completed ? 'タスクを「済」に移動しました' : '「やること」に戻しました');
-    if (focusedIndex >= 0) { const rows = list.querySelectorAll('.check-task'); (rows[Math.min(focusedIndex, rows.length - 1)] || $('#empty-add') || $('#add-task')).focus(); }
-    return {id, completed};
-  } catch(error) { notify('保存できませんでした。空き容量や保存設定を確認してください。', true); throw error; }
-  finally { pending.delete(id); list.querySelectorAll('.check-task').forEach(button => button.disabled = pending.has(button.closest('.task-row').dataset.id)); }
+
+function addLongPress(element,target){
+  let timer,startX=0,startY=0;
+  const cancel=()=>{clearTimeout(timer);timer=null;};
+  element.addEventListener('pointerdown',event=>{if(event.button!==0)return;startX=event.clientX;startY=event.clientY;timer=setTimeout(()=>{element.dataset.longPressed='true';navigator.vibrate?.(20);openActions(target);},650);});
+  element.addEventListener('pointermove',event=>{if(Math.abs(event.clientX-startX)>10||Math.abs(event.clientY-startY)>10)cancel();});
+  element.addEventListener('pointerup',cancel);element.addEventListener('pointercancel',cancel);element.addEventListener('pointerleave',cancel);
+  element.addEventListener('contextmenu',event=>{event.preventDefault();cancel();element.dataset.longPressed='true';openActions(target);});
 }
-function defaultDraft() { const next = new Date(); next.setHours(next.getHours() + 1, 0, 0, 0); return {name:'', date:localDateValue(next), time:`${String(next.getHours()).padStart(2,'0')}:00`, memo:''}; }
-function formValues() { return Object.fromEntries(new FormData(form)); }
-function showFormError(message) { $('#form-error').textContent = message; $('#form-error').hidden = !message; }
-async function openForm() {
-  if (!ready || dialog.open) return;
-  try { await draftQueue.catch(() => {}); const draft = await readDraft() || defaultDraft(); for(const field of ['name','date','time','memo']) form.elements.namedItem(field).value = draft[field] || ''; showFormError(''); dialog.showModal(); $('#task-name').focus(); }
-  catch { notify('登録画面を開けませんでした。もう一度お試しください。', true); }
+
+function detailLine(task,done){
+  const meta=document.createElement('div');meta.className='task-meta';
+  if(task.timing==='scheduled'){
+    const info=dueLabel(task.dueAt),due=document.createElement('span');due.className=`due-date ${done?'':info.status}`;due.innerHTML=calendar;
+    const text=document.createElement('span');text.textContent=(done?'期限 ':'')+info.text;due.append(text);meta.append(due);
+  }else{const tag=document.createElement('span');tag.className='timing-label';tag.textContent=task.timing==='now'?'すぐ':'あとで';meta.append(tag);}
+  return meta;
 }
-function queueDraft() {
-  const draft = formValues(); draftQueue = draftQueue.catch(() => {}).then(() => saveDraft(draft));
-  draftQueue.catch(() => showFormError('入力内容の一時保存に失敗しました。画面を閉じず、空き容量や保存設定を確認してください。'));
+
+function renderTask(task,done){
+  const row=document.createElement('article');row.className='task-row';row.dataset.id=task.id;
+  if(!done&&task.timing==='scheduled'&&task.dueAt<Date.now())row.classList.add('overdue');
+  const check=document.createElement('button');check.type='button';check.className=`check-task${done?' is-done':''}`;check.setAttribute('role','checkbox');check.setAttribute('aria-checked',String(done));check.setAttribute('aria-label',`${task.name}を${done?'未完了に戻す':'完了にする'}`);check.disabled=pending.has(task.id);check.addEventListener('click',()=>complete(task.id,!done));
+  const content=document.createElement('div'),title=document.createElement('button');title.className='task-title-button';title.type='button';title.setAttribute('aria-expanded',String(expanded.has(task.id)));
+  const name=document.createElement('span');name.className='task-name';name.textContent=task.name;title.append(name);
+  if(done&&task.list==='shopping'){const badge=document.createElement('span');badge.className='source-badge';badge.textContent='買い物';name.append(' ',badge);}
+  title.insertAdjacentHTML('beforeend',chevron);
+  const details=document.createElement('div');details.id=`details-${task.id}`;details.className='task-details';details.hidden=!expanded.has(task.id);details.append(detailLine(task,done));
+  if(task.memo){const memo=document.createElement('p');memo.className='task-memo';memo.textContent=task.memo;details.append(memo);}
+  title.setAttribute('aria-controls',details.id);setExpandedButton(title,details,task.id);
+  if(!done)addLongPress(title,{kind:'task',item:task});
+  content.append(title,details);row.append(check,content);return row;
 }
-async function createAndRefresh(input) {
-  if (!ready) throw new Error('保存領域の準備ができていません。');
-  const task = createTask(input); await addTask(task); tasks = [...tasks, task]; render(); channel?.postMessage('changed'); return task;
+
+function renderTemplate(template){
+  const row=document.createElement('article');row.className='task-row template-row';row.dataset.id=template.id;
+  const check=document.createElement('button');check.type='button';check.className='check-task';check.setAttribute('aria-label',`${template.name}からタスクを作る`);check.addEventListener('click',()=>openTaskForm({template}));
+  const content=document.createElement('div'),title=document.createElement('button');title.className='task-title-button';title.type='button';title.setAttribute('aria-expanded',String(expanded.has(template.id)));
+  const name=document.createElement('span');name.textContent=template.name;title.append(name);title.insertAdjacentHTML('beforeend',chevron);
+  const details=document.createElement('div');details.id=`details-${template.id}`;details.className='task-details';details.hidden=!expanded.has(template.id);
+  if(template.memo){const memo=document.createElement('p');memo.className='task-memo';memo.textContent=template.memo;details.append(memo);}
+  title.setAttribute('aria-controls',details.id);setExpandedButton(title,details,template.id);addLongPress(title,{kind:'template',item:template});
+  content.append(title,details);row.append(check,content);return row;
 }
-form.addEventListener('input', queueDraft);
-form.addEventListener('submit', async event => {
-  event.preventDefault(); if(saving || !form.reportValidity()) return;
-  let task; try { task = createTask(formValues()); } catch(error) { showFormError(error.message); return; }
-  saving = true; showFormError(''); for(const input of form.elements) input.disabled = true; $('#save-task').textContent = '保存中…';
-  try {
-    await draftQueue.catch(() => {}); await addTask(task, true);
-    dialog.close(); form.reset(); if(location.hash !== '#todo') location.hash = 'todo';
-    tasks = [...tasks, task]; render(); channel?.postMessage('changed'); notify('タスクを追加しました');
-    if(navigator.storage?.persist) navigator.storage.persist().catch(() => {});
-  } catch { showFormError('保存できませんでした。入力は残っています。端末の空き容量や保存設定を確認して、もう一度お試しください。'); }
-  finally { saving = false; for(const input of form.elements) input.disabled = false; $('#save-task').textContent = '追加する'; }
+
+function render(){
+  const current=view(),isTemplates=current==='templates';
+  document.querySelectorAll('[data-view]').forEach(link=>{const active=link.dataset.view===current;link.classList.toggle('active',active);active?link.setAttribute('aria-current','page'):link.removeAttribute('aria-current');});
+  list.replaceChildren();list.setAttribute('aria-busy',String(!ready));$('#add-task').disabled=!ready;$('#add-task').hidden=current==='done';
+  if(!ready){list.innerHTML='<div class="empty-state"><p>読み込んでいます</p></div>';return;}
+  const visible=isTemplates?orderTemplates(templates):orderTasks(tasks,current==='done',current==='shopping'?'shopping':'todo');
+  if(!visible.length){list.innerHTML=`<div class="empty-state"><p>${current==='done'?'完了したタスクはありません':isTemplates?'テンプレートはありません':'タスクはありません'}</p></div>`;return;}
+  for(const item of visible)list.append(isTemplates?renderTemplate(item):renderTask(item,current==='done'));
+}
+
+async function refresh(){[tasks,templates]=await Promise.all([readTasks(),readTemplates()]);tasks=tasks.map(normalizeTask);render();}
+function defaultDraft(){const next=new Date();next.setHours(next.getHours()+1,0,0,0);return{name:'',timing:'',date:localDateValue(next),time:`${String(next.getHours()).padStart(2,'0')}:00`,memo:''};}
+function taskValues(){return Object.fromEntries(new FormData(taskForm));}
+function setTaskForm(values){for(const field of ['name','date','time','memo'])taskForm.elements.namedItem(field).value=values[field]||'';for(const radio of taskForm.elements.timing)radio.checked=radio.value===values.timing;updateDateFields();}
+function updateDateFields(){const scheduled=taskForm.elements.timing.value==='scheduled';$('#date-fields').hidden=!scheduled;taskForm.elements.date.required=scheduled;taskForm.elements.time.required=scheduled;}
+function showError(selector,message){$(selector).textContent=message;$(selector).hidden=!message;}
+
+async function openTaskForm({task=null,template=null,listName=null}={}){
+  if(!ready||taskDialog.open)return;
+  const current=view();formState=task?{mode:'edit',item:task,returnView:current,list:task.list}:template?{mode:'template',item:template,returnView:'templates',list:'todo'}:{mode:'create',item:null,returnView:current,list:listName||(current==='shopping'?'shopping':'todo')};
+  let values=defaultDraft();
+  if(task){const due=task.dueAt?new Date(task.dueAt):null;values={name:task.name,memo:task.memo,timing:task.timing,date:due?localDateValue(due):values.date,time:due?`${String(due.getHours()).padStart(2,'0')}:${String(due.getMinutes()).padStart(2,'0')}`:values.time};}
+  else if(template)values={...values,name:template.name,memo:template.memo};
+  else{try{await draftQueue.catch(()=>{});values={...values,...(await readDraft()||{})};}catch{}}
+  $('#form-title').textContent=task?'タスクを編集':'タスクを追加';$('#save-task').textContent=task?'保存する':'追加する';setTaskForm(values);showError('#form-error','');taskDialog.showModal();$('#task-name').focus();
+}
+
+function queueDraft(){if(formState.mode!=='create')return;const draft=taskValues();draftQueue=draftQueue.catch(()=>{}).then(()=>saveDraft(draft));}
+taskForm.addEventListener('input',event=>{if(event.target.name==='timing')updateDateFields();queueDraft();});
+taskForm.addEventListener('submit',async event=>{
+  event.preventDefault();if(saving||!taskForm.reportValidity())return;
+  let task;try{task=createTask({...taskValues(),list:formState.list},formState.item||{});}catch(error){showError('#form-error',error.message);return;}
+  saving=true;showError('#form-error','');for(const input of taskForm.elements)input.disabled=true;
+  try{
+    if(formState.mode==='edit'){await updateTask(task);tasks=tasks.map(item=>item.id===task.id?task:item);}
+    else{await addTask(task);tasks=[...tasks,task];if(formState.mode==='create'){await clearDraft();}}
+    const returning=formState.returnView;taskDialog.close();taskForm.reset();location.hash=returning;render();channel?.postMessage('changed');notify(formState.mode==='edit'?'タスクを更新しました':'タスクを追加しました');navigator.storage?.persist?.().catch(()=>{});
+  }catch{showError('#form-error','保存できませんでした。入力内容は残っています。');}
+  finally{saving=false;for(const input of taskForm.elements)input.disabled=false;}
 });
-$('#add-task').addEventListener('click', openForm);
-document.querySelectorAll('.close-dialog').forEach(button => button.addEventListener('click', () => { if(!saving) dialog.close(); }));
-dialog.addEventListener('cancel', event => { if(saving) event.preventDefault(); });
-$('#app-menu').addEventListener('click', () => $('#menu-dialog').showModal());
-$('#close-menu').addEventListener('click', () => $('#menu-dialog').close());
-$('#install-help').addEventListener('click', () => { $('#menu-dialog').close(); $('#help-dialog').showModal(); });
-$('#close-help').addEventListener('click', () => $('#help-dialog').close());
-$('#retry-storage').addEventListener('click', () => location.reload());
-window.addEventListener('hashchange', render);
-document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && ready) refresh().catch(() => notify('タスクを読み込めませんでした。', true)); });
-if(channel) channel.onmessage = () => { if(ready) refresh().catch(() => {}); };
-setInterval(() => { if(ready && !dialog.open && document.visibilityState === 'visible') render(); }, 60000);
-function updateConnection() { $('#connection-status').textContent = !navigator.onLine ? 'オフライン・端末に保存します' : offlineReady ? 'オフラインでも、いつも通り。' : 'オフラインの準備をしています'; }
-window.addEventListener('online', updateConnection); window.addEventListener('offline', updateConnection);
-async function prepareOffline() {
-  if(!('serviceWorker' in navigator)) { $('#offline-readiness').textContent = 'この環境ではオフライン起動を利用できません。HTTPSでアプリを開いてください。'; return; }
-  try { await navigator.serviceWorker.register('./sw.js', {scope:'./'}); await navigator.serviceWorker.ready; offlineReady = true; $('#offline-readiness').textContent = 'オフラインの準備ができました。通信がなくても起動・登録・チェックできます。'; updateConnection(); }
-  catch { $('#offline-readiness').textContent = 'オフラインの準備に失敗しました。オンラインで再読み込みしてください。'; $('#connection-status').textContent = 'オフライン起動の準備は未完了です'; }
+
+function openTemplateForm(template=null){
+  formState={mode:template?'edit-template':'create-template',item:template,returnView:'templates',list:'todo'};templateForm.reset();templateForm.elements.name.value=template?.name||'';templateForm.elements.memo.value=template?.memo||'';$('#template-form-title').textContent=template?'テンプレートを編集':'テンプレートを追加';$('#save-template').textContent=template?'保存する':'追加する';showError('#template-error','');templateDialog.showModal();templateForm.elements.name.focus();
 }
-function registerTools() {
-  const context = document.modelContext; if(!context?.registerTool) return;
-  const lifecycle = new AbortController();
-  const definitions = [
-    {name:'list_tasks', title:'タスク一覧を読む', description:'この端末に保存されたタスクを期限順で読みます。', inputSchema:{type:'object',properties:{completed:{type:'boolean'}},additionalProperties:false},annotations:{readOnlyHint:true,untrustedContentHint:true},execute:async(input={})=>{if(input.completed !== undefined && typeof input.completed !== 'boolean') throw new Error('completed must be boolean'); await refresh(); return orderTasks(tasks, input.completed ?? false);}},
-    {name:'create_task', title:'タスクを追加', description:'名前・期限の日付と時刻・メモを使い、この端末に新しいタスクを保存します。', inputSchema:{type:'object',properties:{name:{type:'string',maxLength:200},date:{type:'string',description:'YYYY-MM-DD'},time:{type:'string',description:'HH:mm'},memo:{type:'string',maxLength:10000}},required:['name','date','time'],additionalProperties:false},annotations:{readOnlyHint:false,untrustedContentHint:true},execute:async input=>{const task = await createAndRefresh(input); notify('タスクを追加しました'); return {id:task.id,name:task.name,dueAt:task.dueAt};}},
-    {name:'set_task_completed', title:'タスクの完了状態を変更', description:'タスクを「済」に移動するか、「やること」に戻します。',inputSchema:{type:'object',properties:{id:{type:'string'},completed:{type:'boolean'}},required:['id','completed'],additionalProperties:false},annotations:{readOnlyHint:false,untrustedContentHint:false},execute:input=>complete(input.id,input.completed)}
-  ];
-  for(const tool of definitions) { try { Promise.resolve(context.registerTool(tool,{signal:lifecycle.signal})).catch(() => {}); } catch {} }
+templateForm.addEventListener('submit',async event=>{event.preventDefault();if(saving||!templateForm.reportValidity())return;let template;try{template=createTemplate(Object.fromEntries(new FormData(templateForm)),formState.item||{});}catch(error){showError('#template-error',error.message);return;}saving=true;try{if(formState.mode==='edit-template'){await updateTemplate(template);templates=templates.map(item=>item.id===template.id?template:item);}else{await addTemplate(template);templates=[...templates,template];}templateDialog.close();render();channel?.postMessage('changed');notify(formState.mode==='edit-template'?'テンプレートを更新しました':'テンプレートを追加しました');}catch{showError('#template-error','保存できませんでした。');}finally{saving=false;}});
+
+function openActions(target){actionTarget=target;$('#action-name').textContent=target.item.name;$('#action-dialog').showModal();}
+$('#edit-item').addEventListener('click',()=>{const target=actionTarget;$('#action-dialog').close();target?.kind==='template'?openTemplateForm(target.item):openTaskForm({task:target.item});});
+$('#delete-item').addEventListener('click',async()=>{const target=actionTarget;if(!target)return;$('#action-dialog').close();try{if(target.kind==='template'){await deleteTemplate(target.item.id);templates=templates.filter(item=>item.id!==target.item.id);}else{await deleteTask(target.item.id);tasks=tasks.filter(item=>item.id!==target.item.id);}expanded.delete(target.item.id);render();channel?.postMessage('changed');notify(target.kind==='template'?'テンプレートを削除しました':'タスクを削除しました');}catch{notify('削除できませんでした。',{error:true});}});
+
+async function complete(id,completed){
+  if(!ready||pending.has(id))return;const original=tasks.find(task=>task.id===id);if(!original)return;pending.add(id);
+  const row=list.querySelector(`[data-id="${CSS.escape(id)}"]`),started=performance.now();
+  if(completed&&row){row.querySelector('.check-task')?.classList.add('is-done');row.classList.add('completing');}
+  try{
+    const updated=await setTaskCompleted(id,completed);
+    if(completed)await new Promise(resolve=>setTimeout(resolve,Math.max(0,1000-(performance.now()-started))));
+    tasks=tasks.map(task=>task.id===id?normalizeTask(updated):task);render();channel?.postMessage('changed');
+    if(completed)notify('タスクを「済」に移動しました',{actionLabel:'元に戻す',duration:6000,onAction:async()=>{const restored=await setTaskCompleted(id,false);tasks=tasks.map(task=>task.id===id?normalizeTask(restored):task);render();channel?.postMessage('changed');notify('元に戻しました');}});
+    else notify(original.list==='shopping'?'「買い物」に戻しました':'「やること」に戻しました');
+  }catch{render();notify('保存できませんでした。',{error:true});}
+  finally{pending.delete(id);render();}
 }
-render(); updateConnection(); prepareOffline();
-try { await openDatabase(); tasks = await readTasks(); ready = true; render(); registerTools(); }
-catch { $('#storage-error').hidden = false; list.innerHTML = '<div class="empty-state"><h3>保存領域を利用できません</h3><p>上の案内をご確認ください。</p></div>'; list.setAttribute('aria-busy','false'); }
+
+function csvCell(value){const text=value==null?'':String(value);return /[",\r\n]/.test(text)?`"${text.replaceAll('"','""')}"`:text;}
+function exportCsv(){
+  const rows=[['record_type','id','name','memo','timing','due_at','list','created_at','completed_at']];
+  for(const task of tasks)rows.push(['task',task.id,task.name,task.memo,task.timing,task.dueAt??'',task.list,task.createdAt,task.completedAt??'']);
+  for(const template of templates)rows.push(['template',template.id,template.name,template.memo,'','','',template.createdAt,'']);
+  const blob=new Blob(['\ufeff'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`todo-${localDateValue(new Date())}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('CSVをエクスポートしました');
+}
+function parseCsv(text){let rows=[],row=[],cell='',quoted=false;for(let i=0;i<text.length;i++){const char=text[i];if(quoted){if(char==='"'&&text[i+1]==='"'){cell+='"';i++;}else if(char==='"')quoted=false;else cell+=char;}else if(char==='"')quoted=true;else if(char===','){row.push(cell);cell='';}else if(char==='\n'){row.push(cell.replace(/\r$/,''));rows.push(row);row=[];cell='';}else cell+=char;}row.push(cell.replace(/\r$/,''));if(row.some(Boolean))rows.push(row);return rows;}
+function importedData(text){
+  const rows=parseCsv(text.replace(/^\ufeff/,'')),header=rows.shift();if(!header||header[0]!=='record_type')throw new Error('このアプリから出力したCSVを選んでください。');const index=Object.fromEntries(header.map((name,i)=>[name,i])),result={tasks:[],templates:[]};
+  for(const row of rows){const get=name=>row[index[name]]??'',type=get('record_type'),existing={id:get('id')||crypto.randomUUID(),createdAt:Number(get('created_at'))||Date.now()};if(type==='template')result.templates.push(createTemplate({name:get('name'),memo:get('memo')},existing));else if(type==='task'){const timing=get('timing'),due=Number(get('due_at')),date=Number.isFinite(due)?new Date(due):null;const task=createTask({name:get('name'),memo:get('memo'),timing,date:date?localDateValue(date):'',time:date?`${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`:'',list:get('list')},existing);task.completedAt=Number(get('completed_at'))||null;result.tasks.push(task);}}
+  return result;
+}
+
+$('#add-task').addEventListener('click',()=>view()==='templates'?openTemplateForm():openTaskForm());
+document.querySelectorAll('.close-task').forEach(button=>button.addEventListener('click',()=>{if(!saving)taskDialog.close();}));document.querySelectorAll('.close-template').forEach(button=>button.addEventListener('click',()=>{if(!saving)templateDialog.close();}));
+$('#close-action').addEventListener('click',()=>$('#action-dialog').close());$('#app-menu').addEventListener('click',()=>$('#menu-dialog').showModal());$('#close-menu').addEventListener('click',()=>$('#menu-dialog').close());
+$('#open-templates').addEventListener('click',()=>{$('#menu-dialog').close();location.hash='templates';});$('#export-csv').addEventListener('click',()=>{exportCsv();$('#menu-dialog').close();});$('#import-csv').addEventListener('click',()=>$('#csv-file').click());
+$('#csv-file').addEventListener('change',async event=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;try{const records=importedData(await file.text());await importRecords(records);await refresh();$('#menu-dialog').close();channel?.postMessage('changed');notify(`${records.tasks.length+records.templates.length}件をインポートしました`);}catch(error){notify(error.message||'インポートできませんでした。',{error:true});}});
+$('#install-help').addEventListener('click',()=>{$('#menu-dialog').close();$('#help-dialog').showModal();});$('#close-help').addEventListener('click',()=>$('#help-dialog').close());$('#retry-storage').addEventListener('click',()=>location.reload());
+window.addEventListener('hashchange',render);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ready)refresh().catch(()=>notify('データを読み込めませんでした。',{error:true}));});if(channel)channel.onmessage=()=>{if(ready)refresh().catch(()=>{});};setInterval(()=>{if(ready&&document.visibilityState==='visible')render();},60000);
+function updateConnection(){$('#connection-status').textContent=!navigator.onLine?'オフライン・端末に保存します':offlineReady?'オフラインでも使用できます':'オフラインの準備をしています';}
+window.addEventListener('online',updateConnection);window.addEventListener('offline',updateConnection);
+async function prepareOffline(){if(!('serviceWorker'in navigator))return;try{await navigator.serviceWorker.register('./sw.js',{scope:'./'});await navigator.serviceWorker.ready;offlineReady=true;$('#offline-readiness').textContent='オフラインの準備ができました。';updateConnection();}catch{$('#offline-readiness').textContent='オフラインの準備に失敗しました。オンラインで再読み込みしてください。';}}
+function registerTools(){const context=document.modelContext;if(!context?.registerTool)return;const definitions=[{name:'list_tasks',title:'タスク一覧を読む',description:'端末に保存されたタスクを読みます。',inputSchema:{type:'object',properties:{completed:{type:'boolean'},list:{type:'string',enum:['todo','shopping']}},additionalProperties:false},annotations:{readOnlyHint:true},execute:async(input={})=>{await refresh();return orderTasks(tasks,input.completed??false,input.list||'todo');}},{name:'create_task',title:'タスクを追加',description:'端末に新しいタスクを保存します。',inputSchema:{type:'object',properties:{name:{type:'string'},memo:{type:'string'},timing:{type:'string',enum:['now','scheduled','later']},date:{type:'string'},time:{type:'string'},list:{type:'string',enum:['todo','shopping']}},required:['name','timing'],additionalProperties:false},annotations:{readOnlyHint:false},execute:async input=>{const task=createTask(input);await addTask(task);tasks.push(task);render();return task;}}];for(const tool of definitions){try{Promise.resolve(context.registerTool(tool)).catch(()=>{});}catch{}}}
+render();updateConnection();prepareOffline();
+try{await openDatabase();await refresh();ready=true;render();registerTools();}catch{$('#storage-error').hidden=false;list.innerHTML='<div class="empty-state"><p>保存領域を利用できません</p></div>';list.setAttribute('aria-busy','false');}
