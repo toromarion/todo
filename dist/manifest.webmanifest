@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "日々 todo",
+  "short_name": "日々 todo",
+  "description": "端末に保存してオフラインで使えるToDoリスト",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7f7",
+  "theme_color": "#183d3d",
+  "icons": [
+    {"src":"./icons/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"./icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ]
+}
