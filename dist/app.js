@@ -123,7 +123,7 @@ async function complete(id,completed){
   if(completed&&row){row.querySelector('.check-task')?.classList.add('is-done');row.classList.add('completing');}
   try{
     const updated=await setTaskCompleted(id,completed);
-    if(completed)await new Promise(resolve=>setTimeout(resolve,Math.max(0,1000-(performance.now()-started))));
+    if(completed)await new Promise(resolve=>setTimeout(resolve,Math.max(0,600-(performance.now()-started))));
     tasks=tasks.map(task=>task.id===id?normalizeTask(updated):task);render();channel?.postMessage('changed');
     if(completed)notify('タスクを「済」に移動しました',{actionLabel:'元に戻す',duration:6000,onAction:async()=>{const restored=await setTaskCompleted(id,false);tasks=tasks.map(task=>task.id===id?normalizeTask(restored):task);render();channel?.postMessage('changed');notify('元に戻しました');}});
     else notify(original.list==='shopping'?'「買い物」に戻しました':'「やること」に戻しました');

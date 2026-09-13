@@ -50,7 +50,7 @@ main { width: min(100% - 210px, 1140px); margin-left: 210px; padding: 28px clamp
 .task-row { padding: 20px 24px; display: grid; grid-template-columns: 26px 1fr; column-gap: 17px; border-bottom: 1px solid var(--line); align-items: start; }
 .task-row:last-child { border-bottom: 0; }
 .task-row.overdue { background: #fff3f0; }
-.task-row.completing { pointer-events: none; animation: complete-away 1s ease forwards; }
+.task-row.completing { pointer-events: none; animation: complete-away .6s ease forwards; }
 @keyframes complete-away { 0%,25% { opacity: 1; transform: translateX(0); } 100% { opacity: 0; transform: translateX(12px); } }
 .check-task { width: 24px; height: 24px; padding: 0; margin: 4px 0 0; border: 1.5px solid #c3cfca; border-radius: 50%; background: #fff; color: var(--green); position: relative; }
 .check-task::before { content: ""; position: absolute; inset: -10px; }
