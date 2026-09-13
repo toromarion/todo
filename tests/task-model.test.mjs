@@ -12,6 +12,12 @@ test('now and later tasks require no deadline',()=>{
   assert.equal(createTask({name:'後でする',timing:'later'}).dueAt,null);
 });
 
+test('the same template content creates a new task id every time',()=>{
+  const input={name:'繰り返すタスク',memo:'同じ内容',timing:'now'};
+  const first=createTask(input),second=createTask(input);
+  assert.notEqual(first.id,second.id);assert.equal(first.name,second.name);
+});
+
 test('exactly one valid timing and valid fields are required',()=>{
   const valid={name:'予定',timing:'scheduled',date:'2026-09-14',time:'12:00'};
   for(const input of [null,{name:'予定'},{...valid,timing:'other'},{...valid,name:'  '},{...valid,name:'x'.repeat(201)},{...valid,date:'2026-02-29'},{...valid,time:'24:00'},{...valid,memo:42}])assert.throws(()=>createTask(input));

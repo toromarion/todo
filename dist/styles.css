@@ -40,7 +40,11 @@ main { width: min(100% - 210px, 1140px); margin-left: 210px; padding: 28px clamp
 .primary { color: #fff; background: var(--green); border: 1px solid var(--green); border-radius: 10px; padding: 13px 23px; min-height: 48px; font-weight: 600; font-size: 14px; white-space: nowrap; }
 .primary:hover { background: #285350; }
 .add-button { box-shadow: 0 4px 12px #183d3d18; }
-.add-button svg { width: 25px; height: 25px; display: block; }
+.add-button { position: relative; }
+.plus-mark { position: absolute; inset: 0; margin: auto; display: block; width: 24px; height: 24px; }
+.plus-mark::before, .plus-mark::after { content: ""; position: absolute; left: 50%; top: 50%; border-radius: 2px; background: currentColor; transform: translate(-50%, -50%); }
+.plus-mark::before { width: 20px; height: 2px; }
+.plus-mark::after { width: 2px; height: 20px; }
 
 #task-list { background: #fff; border: 1px solid var(--line); border-radius: 15px; overflow: hidden; box-shadow: 0 3px 12px #183d3d02; }
 .task-row { padding: 20px 24px; display: grid; grid-template-columns: 26px 1fr; column-gap: 17px; border-bottom: 1px solid var(--line); align-items: start; }

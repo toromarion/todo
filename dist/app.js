@@ -98,7 +98,7 @@ function queueDraft(){if(formState.mode!=='create')return;const draft=taskValues
 taskForm.addEventListener('input',event=>{if(event.target.name==='timing')updateDateFields();queueDraft();});
 taskForm.addEventListener('submit',async event=>{
   event.preventDefault();if(saving||!taskForm.reportValidity())return;
-  let task;try{task=createTask({...taskValues(),list:formState.list},formState.item||{});}catch(error){showError('#form-error',error.message);return;}
+  let task;try{task=createTask({...taskValues(),list:formState.list},formState.mode==='edit'?formState.item:{});}catch(error){showError('#form-error',error.message);return;}
   saving=true;showError('#form-error','');for(const input of taskForm.elements)input.disabled=true;
   try{
     if(formState.mode==='edit'){await updateTask(task);tasks=tasks.map(item=>item.id===task.id?task:item);}
