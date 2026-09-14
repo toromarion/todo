@@ -6,7 +6,7 @@ const source=await readFile(new URL('../dist/sw.js',import.meta.url),'utf8');
 function setup(failingPath) {
   const handlers={}, stores=new Map(), network=[]; let offline=false;
   const caches={keys:async()=>[...stores.keys()],delete:async name=>stores.delete(name),open:async name=>{if(!stores.has(name)) stores.set(name,new Map());const data=stores.get(name);return {put:async(key,value)=>data.set(typeof key==='string'?key:key.url,value),match:async key=>data.get(typeof key==='string'?key:key.url)};}};
-  const context={URL,Request,Set,Promise,caches,self:{location:{href:'https://example.test/todo/sw.js'},clients:{claim:async()=>{}},addEventListener:(name,fn)=>handlers[name]=fn},fetch:async request=>{network.push(request.url);if(offline||request.url.endsWith(failingPath||'NEVER')) throw Error('Network unavailable');return {ok:true,redirected:false,url:request.url};}};
+  const context={URL,Request,Set,Promise,caches,self:{location:{href:'https://example.test/todo/sw.js'},clients:{claim:async()=>{}},skipWaiting:async()=>{},addEventListener:(name,fn)=>handlers[name]=fn},fetch:async request=>{network.push(request.url);if(offline||request.url.endsWith(failingPath||'NEVER')) throw Error('Network unavailable');return {ok:true,redirected:false,url:request.url};}};
   vm.runInNewContext(source,context);
   return {stores,network,caches,handlers,setOffline:()=>{offline=true;},event:async(name,request)=>{let result;handlers[name]({request,waitUntil:p=>result=p,respondWith:p=>result=p});return await result;}};
 }
@@ -16,6 +16,11 @@ test('all offline assets exist; manifest has standalone launch and install icons
   const manifest=JSON.parse(await readFile(new URL('../dist/manifest.webmanifest',import.meta.url),'utf8'));
   assert.equal(manifest.display,'standalone'); assert.equal(manifest.start_url,'./'); assert.ok(manifest.icons.some(icon=>icon.sizes==='512x512'));
 });
+test('startup CSS and JavaScript are included in the first HTML response',async()=>{
+  const html=await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
+  assert.match(html,/INLINE_STYLE_START/);assert.match(html,/INLINE_APP_START/);
+  assert.doesNotMatch(html,/stylesheet" href="\.\/styles\.css/);assert.doesNotMatch(html,/script type="module" src="\.\/app\.js/);
+});
 test('offline navigation and every app asset are served without a network request',async()=>{
   const env=setup(); await env.event('install'); await env.event('activate');
   const calls=env.network.length; env.setOffline();
@@ -24,7 +29,7 @@ test('offline navigation and every app asset are served without a network reques
   assert.equal(env.network.length,calls);
 });
 test('failed shell download rejects installation; unrelated caches are retained',async()=>{
-  const broken=setup('app.js'); await assert.rejects(broken.event('install'));
+  const broken=setup('index.html'); await assert.rejects(broken.event('install'));
   assert.equal([...broken.stores.values()][0].size,0);
   const env=setup(); await env.caches.open('other-app'); await env.caches.open('hibi-todo-shell-old'); await env.event('install'); await env.event('activate');
   assert.ok(env.stores.has('other-app')); assert.ok(!env.stores.has('hibi-todo-shell-old'));

@@ -4,7 +4,432 @@
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#183d3d"><meta name="description" content="端末に保存してオフラインでも使えるTodoアプリ。">
   <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Todo">
-  <title>Todo</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><link rel="stylesheet" href="./styles.css"><script type="module" src="./app.js"></script>
+  <title>Todo</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><!-- INLINE_STYLE_START -->
+<style>
+@charset "UTF-8";
+
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans JP", sans-serif;
+  color: #253737;
+  background: #f5f7f7;
+  font-synthesis: none;
+  --green: #183d3d;
+  --mint: #d7efb8;
+  --muted: #738181;
+  --line: #e7eceb;
+  --accent: #356954;
+  --red: #b34c3f;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, textarea { font: inherit; }
+button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
+button, a { touch-action: manipulation; }
+button { cursor: pointer; }
+button:disabled { cursor: wait; opacity: .55; }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid #86b19b; outline-offset: 3px; }
+a { color: inherit; text-decoration: none; }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+[hidden] { display: none !important; }
+
+.app-shell { display: flex; min-height: 100dvh; }
+.sidebar { width: 210px; flex-shrink: 0; background: var(--green); color: #fff; padding: 32px 20px; position: fixed; inset: 0 auto 0 0; }
+nav { display: grid; gap: 8px; }
+.nav-item { padding: 15px 16px; display: flex; align-items: center; gap: 12px; border-radius: 10px; color: #bed0ca; font-size: 16px; min-height: 54px; }
+.nav-item.active { background: #ffffff12; color: #fff; }
+.nav-item.active svg { color: var(--mint); }
+
+main { width: min(100% - 210px, 1140px); margin-left: 210px; padding: 28px clamp(30px, 5vw, 88px) 40px; min-height: 100dvh; }
+.page-actions { display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 20px; }
+.icon-action, .add-button { width: 48px; height: 48px; min-height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.icon-action { color: var(--green); background: #fff; border: 1px solid var(--line); }
+.icon-action:hover { background: #f0f4f2; }
+.primary { color: #fff; background: var(--green); border: 1px solid var(--green); border-radius: 10px; padding: 13px 23px; min-height: 48px; font-weight: 600; font-size: 14px; white-space: nowrap; }
+.primary:hover { background: #285350; }
+.add-button { box-shadow: 0 4px 12px #183d3d18; }
+.add-button { position: relative; }
+.plus-mark { position: absolute; inset: 0; margin: auto; display: block; width: 24px; height: 24px; }
+.plus-mark::before, .plus-mark::after { content: ""; position: absolute; left: 50%; top: 50%; border-radius: 2px; background: currentColor; transform: translate(-50%, -50%); }
+.plus-mark::before { width: 20px; height: 2px; }
+.plus-mark::after { width: 2px; height: 20px; }
+
+#task-list { background: #fff; border: 1px solid var(--line); border-radius: 15px; overflow: hidden; box-shadow: 0 3px 12px #183d3d02; }
+.task-row { padding: 20px 24px; display: grid; grid-template-columns: 26px 1fr; column-gap: 17px; border-bottom: 1px solid var(--line); align-items: start; }
+.task-row:last-child { border-bottom: 0; }
+.task-row.overdue { background: #fff3f0; }
+.task-row.completing { pointer-events: none; animation: complete-away .6s ease forwards; }
+@keyframes complete-away { 0%,25% { opacity: 1; transform: translateX(0); } 100% { opacity: 0; transform: translateX(12px); } }
+.check-task { width: 24px; height: 24px; padding: 0; margin: 4px 0 0; border: 1.5px solid #c3cfca; border-radius: 50%; background: #fff; color: var(--green); position: relative; }
+.check-task::before { content: ""; position: absolute; inset: -10px; }
+.check-task:hover { border-color: var(--accent); background: #f0f6ee; }
+.check-task.is-done { background: var(--mint); border-color: var(--mint); }
+.check-task.is-done::after { content: "✓"; font-size: 16px; position: absolute; inset: 0; display: grid; place-items: center; }
+.task-title-button { padding: 0; background: none; border: 0; text-align: left; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 18px; color: inherit; min-height: 32px; font-size: 16px; font-weight: 500; line-height: 1.6; overflow-wrap: anywhere; }
+.task-title-button svg { width: 17px; height: 17px; color: #9baba4; transition: transform .18s; }
+.task-title-button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.task-details { margin-top: 12px; }
+.task-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+.due-date { display: flex; align-items: center; gap: 6px; }
+.due-date svg { width: 15px; height: 15px; }
+.due-date.overdue { color: var(--red); }
+.due-date.today-due { color: var(--accent); }
+.timing-label { color: var(--accent); font-weight: 600; }
+.source-badge { display: inline-block; color: var(--accent); background: #eaf3ec; border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 600; vertical-align: 1px; }
+.task-memo { white-space: pre-wrap; overflow-wrap: anywhere; background: #f6f8f6; border-left: 2px solid #c8dac0; border-radius: 0 7px 7px 0; padding: 13px 15px; line-height: 1.8; font-size: 14px; margin: 13px 0 0; color: #576760; }
+.empty-state { padding: 52px 24px; text-align: center; }
+.empty-state p { font-size: 15px; color: var(--muted); margin: 0; }
+
+dialog { border: 1px solid var(--line); border-radius: 20px; padding: 32px; width: min(520px, calc(100% - 32px)); max-height: calc(100dvh - 40px); overflow: auto; color: #253737; box-shadow: 0 24px 90px #08262426; }
+dialog::backdrop { background: #132c2c66; backdrop-filter: blur(3px); }
+.dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 28px; }
+.dialog-heading h2 { font-size: 22px; margin: 0; }
+.icon-button { border: 0; border-radius: 50%; background: #f2f5f3; color: #6b7c72; min-width: 40px; min-height: 40px; font-size: 27px; line-height: 1; }
+form > label, legend { font-size: 14px; font-weight: 600; display: block; margin-bottom: 10px; }
+input, textarea { width: 100%; border: 1px solid #dbe3de; border-radius: 9px; background: #fff; color: #253737; font-size: 16px; padding: 13px 14px; min-height: 50px; line-height: 1.5; min-width: 0; }
+textarea { resize: vertical; }
+fieldset { border: 0; padding: 0; margin: 26px 0; min-width: 0; }
+legend { padding: 0; }
+.date-fields { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; min-width: 0; }
+.date-fields > div { min-width: 0; }
+.field-caption { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.timing-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.timing-options label { position: relative; }
+.timing-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.timing-options span { min-height: 48px; border: 1px solid #dbe3de; border-radius: 9px; display: grid; place-items: center; color: #607366; font-weight: 600; }
+.timing-options input:checked + span { border-color: var(--green); background: #eaf3ec; color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+.timing-options input:focus-visible + span { outline: 3px solid #86b19b; outline-offset: 3px; }
+.timing-field .date-fields { margin-top: 14px; }
+.form-footer { display: flex; justify-content: flex-end; gap: 12px; padding-top: 26px; }
+.secondary { border: 1px solid #dbe3de; border-radius: 10px; background: #fff; padding: 13px 20px; font-size: 14px; min-height: 48px; color: #607366; }
+.danger { border: 1px solid #c96558; border-radius: 10px; background: #fff1ee; color: #9c352b; padding: 13px 20px; min-height: 48px; font-weight: 600; }
+.action-name { margin: -10px 0 24px; overflow-wrap: anywhere; }
+.action-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.form-error, .error-banner { color: #a33a31; background: #fff1ee; padding: 14px; border-radius: 8px; font-size: 14px; line-height: 1.6; }
+.error-banner { margin-bottom: 20px; }
+.error-banner button { display: block; background: #fff; border: 1px solid #bd7b71; border-radius: 6px; padding: 8px; color: inherit; margin-top: 10px; }
+.menu-list { border: 1px solid var(--line); border-radius: 11px; overflow: hidden; }
+.menu-list button { width: 100%; min-height: 54px; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; border: 0; background: #fff; color: #253737; text-align: left; font-size: 16px; }
+.menu-list button:hover { background: #f6f8f7; }
+.menu-list button span:last-child { color: #8b9891; font-size: 24px; }
+.storage-status { display: flex; justify-content: space-between; gap: 16px; margin-top: 18px; font-size: 13px; color: var(--muted); }
+.storage-status span:last-child { text-align: right; }
+.toast { position: fixed; z-index: 5; bottom: max(28px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); background: var(--green); color: #fff; border-radius: 10px; padding: 11px 12px 11px 20px; box-shadow: 0 8px 24px #183d3d20; font-size: 14px; max-width: calc(100% - 32px); width: max-content; display: flex; align-items: center; gap: 18px; }
+.toast.error { background: #8f3c33; }
+.toast button { border: 0; border-radius: 7px; background: #fff; color: var(--green); padding: 8px 11px; font-weight: 700; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+#help-dialog p, #help-dialog li { font-size: 16px; line-height: 1.9; }
+#help-dialog li { margin-bottom: 14px; }
+#help-dialog .help-note { font-size: 14px; color: var(--muted); }
+
+@media (min-width: 1500px) {
+  main { margin-right: auto; margin-left: auto; position: relative; left: 105px; max-width: 1100px; }
+}
+
+@media (max-width: 760px) {
+  .app-shell { display: block; }
+  .sidebar { position: static; width: 100%; padding: calc(16px + env(safe-area-inset-top)) 18px 14px; border-radius: 0 0 20px 20px; }
+  nav { grid-template-columns: repeat(3, 1fr); }
+  .nav-item { justify-content: center; font-size: 14px; padding: 11px 8px; min-height: 46px; gap: 7px; }
+  .nav-item svg { width: 19px; height: 19px; }
+  main { width: 100%; margin: 0; padding: 18px 18px calc(92px + env(safe-area-inset-bottom)); min-height: calc(100dvh - 130px); }
+  .page-actions { margin-bottom: 16px; }
+  .icon-action { width: 44px; height: 44px; min-height: 44px; }
+  .add-button { position: fixed; bottom: calc(20px + env(safe-area-inset-bottom)); right: 20px; z-index: 2; width: 56px; height: 56px; min-height: 56px; box-shadow: 0 6px 20px #183d3d30; }
+  .task-row { padding: 18px 17px; column-gap: 13px; }
+  .task-title-button { font-size: 16px; }
+  .task-meta { font-size: 14px; }
+  .empty-state { padding: 46px 16px; }
+  .toast { bottom: calc(88px + env(safe-area-inset-bottom)); }
+  dialog { padding: 26px 22px; width: 100%; max-width: 100%; max-height: calc(100dvh - 20px); margin: auto 0 0; border-radius: 22px 22px 0 0; padding-bottom: calc(26px + env(safe-area-inset-bottom)); border-bottom: 0; }
+  .dialog-heading { margin-bottom: 24px; }
+  .form-footer > * { flex: 1; }
+  .date-fields { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  input[type="date"], input[type="time"] { padding: 12px 8px; }
+  #help-dialog { max-height: 90dvh; }
+  .storage-status { display: grid; }
+  .storage-status span:last-child { text-align: left; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; scroll-behavior: auto !important; }
+  .task-row.completing { animation-duration: .12s; }
+}
+
+</style>
+<!-- INLINE_STYLE_END --><!-- INLINE_APP_START -->
+<script type="module">
+// db.js
+const DB_NAME = 'hibi-todo';
+let connection;
+
+function openDatabase() {
+  if(connection) return connection;
+  connection = new Promise((resolve,reject) => {
+    const request = indexedDB.open(DB_NAME,2);
+    request.onupgradeneeded = () => {
+      const db=request.result;
+      if(!db.objectStoreNames.contains('tasks')) db.createObjectStore('tasks',{keyPath:'id'});
+      if(!db.objectStoreNames.contains('meta')) db.createObjectStore('meta',{keyPath:'key'});
+      if(!db.objectStoreNames.contains('templates')) db.createObjectStore('templates',{keyPath:'id'});
+    };
+    request.onerror=()=>{connection=undefined;reject(request.error);};
+    request.onblocked=()=>{connection=undefined;reject(new Error('別の画面を閉じて再試行してください。'));};
+    request.onsuccess=()=>{const db=request.result;db.onversionchange=()=>{db.close();connection=undefined;};resolve(db);};
+  });
+  return connection;
+}
+
+async function transaction(stores,mode,action) {
+  const db=await openDatabase();
+  return new Promise((resolve,reject)=>{
+    let tx; try{tx=db.transaction(stores,mode);}catch(error){reject(error);return;}
+    let result;
+    tx.oncomplete=()=>resolve(result);
+    tx.onabort=()=>reject(tx.error||new Error('保存を中断しました。'));
+    tx.onerror=()=>{};
+    try{action(tx,value=>{result=value;});}catch(error){tx.abort();reject(error);}
+  });
+}
+
+const readAll = store => transaction([store],'readonly',(tx,set)=>{tx.objectStore(store).getAll().onsuccess=e=>set(e.target.result);});
+const put = (store,value) => transaction([store],'readwrite',tx=>tx.objectStore(store).put(value));
+const remove = (store,id) => transaction([store],'readwrite',tx=>tx.objectStore(store).delete(id));
+const readTasks=()=>readAll('tasks');
+const readTemplates=()=>readAll('templates');
+const addTask=(task,clearSavedDraft=false)=>transaction(clearSavedDraft?['tasks','meta']:['tasks'],'readwrite',tx=>{tx.objectStore('tasks').add(task);if(clearSavedDraft)tx.objectStore('meta').delete('draft');});
+const updateTask=task=>put('tasks',task);
+const deleteTask=id=>remove('tasks',id);
+const addTemplate=template=>transaction(['templates'],'readwrite',tx=>tx.objectStore('templates').add(template));
+const updateTemplate=template=>put('templates',template);
+const deleteTemplate=id=>remove('templates',id);
+function setTaskCompleted(id,completed){return transaction(['tasks'],'readwrite',(tx,set)=>{const store=tx.objectStore('tasks'),request=store.get(id);request.onsuccess=()=>{if(!request.result){tx.abort();return;}const updated={...request.result,completedAt:completed?Date.now():null};store.put(updated);set(updated);};});}
+function readDraft(){return transaction(['meta'],'readonly',(tx,set)=>{tx.objectStore('meta').get('draft').onsuccess=e=>set(e.target.result?.value);});}
+function saveDraft(value){return transaction(['meta'],'readwrite',tx=>tx.objectStore('meta').put({key:'draft',value}));}
+function clearDraft(){return transaction(['meta'],'readwrite',tx=>tx.objectStore('meta').delete('draft'));}
+function importRecords(records){return transaction(['tasks','templates'],'readwrite',tx=>{for(const task of records.tasks)tx.objectStore('tasks').put(task);for(const template of records.templates)tx.objectStore('templates').put(template);});}
+
+
+// task-model.js
+function localDateValue(date) {
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+}
+
+function normalizeTask(task) {
+  const timing = ['now','scheduled','later'].includes(task?.timing) ? task.timing : Number.isFinite(task?.dueAt) ? 'scheduled' : 'later';
+  return {...task, timing, dueAt: timing === 'scheduled' && Number.isFinite(task?.dueAt) ? task.dueAt : null, list: task?.list === 'shopping' ? 'shopping' : 'todo'};
+}
+
+function dueFromInput(input) {
+  if(typeof input.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.date) || typeof input.time !== 'string' || !/^\d{2}:\d{2}$/.test(input.time)) throw new Error('期限の日付と時刻を入力してください。');
+  const due = new Date(`${input.date}T${input.time}:00`);
+  if(!Number.isFinite(due.getTime()) || localDateValue(due) !== input.date || `${String(due.getHours()).padStart(2,'0')}:${String(due.getMinutes()).padStart(2,'0')}` !== input.time) throw new Error('有効な期限の日付と時刻を入力してください。');
+  return due.getTime();
+}
+
+function createTask(input, existing = {}) {
+  if(!input || typeof input.name !== 'string' || !input.name.trim()) throw new Error('タスク名を入力してください。');
+  if(input.name.trim().length > 200) throw new Error('タスク名は200文字以内で入力してください。');
+  if(!['now','scheduled','later'].includes(input.timing)) throw new Error('「すぐ」「期限」「あとで」のいずれか1つを選んでください。');
+  if(input.memo !== undefined && (typeof input.memo !== 'string' || input.memo.length > 10000)) throw new Error('メモは10,000文字以内で入力してください。');
+  const dueAt = input.timing === 'scheduled' ? dueFromInput(input) : null;
+  return {
+    id: existing.id || crypto.randomUUID(), name: input.name.trim(), memo: input.memo || '', timing: input.timing,
+    dueAt, list: input.list === 'shopping' ? 'shopping' : existing.list === 'shopping' ? 'shopping' : 'todo',
+    createdAt: Number.isFinite(existing.createdAt) ? existing.createdAt : Date.now(), completedAt: existing.completedAt ?? null
+  };
+}
+
+function createTemplate(input, existing = {}) {
+  if(!input || typeof input.name !== 'string' || !input.name.trim()) throw new Error('タスク名を入力してください。');
+  if(input.name.trim().length > 200) throw new Error('タスク名は200文字以内で入力してください。');
+  if(input.memo !== undefined && (typeof input.memo !== 'string' || input.memo.length > 10000)) throw new Error('メモは10,000文字以内で入力してください。');
+  return {id:existing.id || crypto.randomUUID(), name:input.name.trim(), memo:input.memo || '', createdAt:Number.isFinite(existing.createdAt)?existing.createdAt:Date.now()};
+}
+
+function orderTasks(tasks, completed = false, list = 'todo') {
+  const normalized = tasks.map(normalizeTask).filter(task => Boolean(task.completedAt) === completed && (completed || task.list === list));
+  return normalized.sort((a,b) => {
+    if(completed) return b.completedAt-a.completedAt || a.createdAt-b.createdAt || a.id.localeCompare(b.id);
+    const rank = {now:0,scheduled:1,later:2};
+    return rank[a.timing]-rank[b.timing] || (a.timing === 'scheduled' ? a.dueAt-b.dueAt : a.createdAt-b.createdAt) || a.id.localeCompare(b.id);
+  });
+}
+
+function orderTemplates(templates) { return [...templates].sort((a,b) => a.createdAt-b.createdAt || a.id.localeCompare(b.id)); }
+
+function dueLabel(timestamp, now = new Date()) {
+  const due = new Date(timestamp), today = localDateValue(due) === localDateValue(now), tomorrow = new Date(now); tomorrow.setDate(tomorrow.getDate()+1);
+  const isTomorrow = localDateValue(due) === localDateValue(tomorrow);
+  const day = today ? '今日' : isTomorrow ? '明日' : new Intl.DateTimeFormat('ja-JP',{year:due.getFullYear()===now.getFullYear()?undefined:'numeric',month:'numeric',day:'numeric',weekday:'short'}).format(due);
+  const time = new Intl.DateTimeFormat('ja-JP',{hour:'2-digit',minute:'2-digit',hour12:false}).format(due);
+  return {text:`${day} ${time}`,status:timestamp < now.getTime()?'overdue':today?'today-due':''};
+}
+
+
+// app.js
+
+const $=selector=>document.querySelector(selector);
+const taskDialog=$('#task-dialog'),taskForm=$('#task-form'),templateDialog=$('#template-dialog'),templateForm=$('#template-form'),list=$('#task-list');
+let tasks=[],templates=[],expanded=new Set(),ready=false,saving=false,draftQueue=Promise.resolve(),toastTimer,offlineReady=false;
+let formState={mode:'create',item:null,returnView:'todo',list:'todo'},actionTarget=null;
+const pending=new Set();
+const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('hibi-todo-changes'):null;
+const views=new Set(['todo','shopping','done','templates']);
+const view=()=>{const name=location.hash.replace('#','');return views.has(name)?name:'todo';};
+const svg=paths=>`<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+const calendar=svg('<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4m8-4v4M4 11h16"/>');
+const chevron=svg('<path d="m7 10 5 5 5-5"/>');
+
+function notify(message,{error=false,actionLabel='',onAction=null,duration=4000}={}){
+  clearTimeout(toastTimer);$('#toast-message').textContent=message;$('#toast').classList.toggle('error',error);$('#toast').hidden=false;
+  const button=$('#toast-action');button.hidden=!actionLabel;button.textContent=actionLabel;button.onclick=onAction?async()=>{button.disabled=true;try{await onAction();$('#toast').hidden=true;}finally{button.disabled=false;}}:null;
+  toastTimer=setTimeout(()=>{$('#toast').hidden=true;},error?7000:duration);
+}
+
+function setExpandedButton(title,details,id){
+  title.addEventListener('click',event=>{if(title.dataset.longPressed==='true'){title.dataset.longPressed='false';event.preventDefault();return;}expanded.has(id)?expanded.delete(id):expanded.add(id);details.hidden=!expanded.has(id);title.setAttribute('aria-expanded',String(!details.hidden));});
+}
+
+function addLongPress(element,target){
+  let timer,startX=0,startY=0;
+  const cancel=()=>{clearTimeout(timer);timer=null;};
+  element.addEventListener('pointerdown',event=>{if(event.button!==0)return;startX=event.clientX;startY=event.clientY;timer=setTimeout(()=>{element.dataset.longPressed='true';navigator.vibrate?.(20);openActions(target);},650);});
+  element.addEventListener('pointermove',event=>{if(Math.abs(event.clientX-startX)>10||Math.abs(event.clientY-startY)>10)cancel();});
+  element.addEventListener('pointerup',cancel);element.addEventListener('pointercancel',cancel);element.addEventListener('pointerleave',cancel);
+  element.addEventListener('contextmenu',event=>{event.preventDefault();cancel();element.dataset.longPressed='true';openActions(target);});
+}
+
+function detailLine(task,done){
+  const meta=document.createElement('div');meta.className='task-meta';
+  if(task.timing==='scheduled'){
+    const info=dueLabel(task.dueAt),due=document.createElement('span');due.className=`due-date ${done?'':info.status}`;due.innerHTML=calendar;
+    const text=document.createElement('span');text.textContent=(done?'期限 ':'')+info.text;due.append(text);meta.append(due);
+  }else{const tag=document.createElement('span');tag.className='timing-label';tag.textContent=task.timing==='now'?'すぐ':'あとで';meta.append(tag);}
+  return meta;
+}
+
+function renderTask(task,done){
+  const row=document.createElement('article');row.className='task-row';row.dataset.id=task.id;
+  if(!done&&task.timing==='scheduled'&&task.dueAt<Date.now())row.classList.add('overdue');
+  const check=document.createElement('button');check.type='button';check.className=`check-task${done?' is-done':''}`;check.setAttribute('role','checkbox');check.setAttribute('aria-checked',String(done));check.setAttribute('aria-label',`${task.name}を${done?'未完了に戻す':'完了にする'}`);check.disabled=pending.has(task.id);check.addEventListener('click',()=>complete(task.id,!done));
+  const content=document.createElement('div'),title=document.createElement('button');title.className='task-title-button';title.type='button';title.setAttribute('aria-expanded',String(expanded.has(task.id)));
+  const name=document.createElement('span');name.className='task-name';name.textContent=task.name;title.append(name);
+  if(done&&task.list==='shopping'){const badge=document.createElement('span');badge.className='source-badge';badge.textContent='買い物';name.append(' ',badge);}
+  title.insertAdjacentHTML('beforeend',chevron);
+  const details=document.createElement('div');details.id=`details-${task.id}`;details.className='task-details';details.hidden=!expanded.has(task.id);details.append(detailLine(task,done));
+  if(task.memo){const memo=document.createElement('p');memo.className='task-memo';memo.textContent=task.memo;details.append(memo);}
+  title.setAttribute('aria-controls',details.id);setExpandedButton(title,details,task.id);
+  if(!done)addLongPress(title,{kind:'task',item:task});
+  content.append(title,details);row.append(check,content);return row;
+}
+
+function renderTemplate(template){
+  const row=document.createElement('article');row.className='task-row template-row';row.dataset.id=template.id;
+  const check=document.createElement('button');check.type='button';check.className='check-task';check.setAttribute('aria-label',`${template.name}からタスクを作る`);check.addEventListener('click',()=>openTaskForm({template}));
+  const content=document.createElement('div'),title=document.createElement('button');title.className='task-title-button';title.type='button';title.setAttribute('aria-expanded',String(expanded.has(template.id)));
+  const name=document.createElement('span');name.textContent=template.name;title.append(name);title.insertAdjacentHTML('beforeend',chevron);
+  const details=document.createElement('div');details.id=`details-${template.id}`;details.className='task-details';details.hidden=!expanded.has(template.id);
+  if(template.memo){const memo=document.createElement('p');memo.className='task-memo';memo.textContent=template.memo;details.append(memo);}
+  title.setAttribute('aria-controls',details.id);setExpandedButton(title,details,template.id);addLongPress(title,{kind:'template',item:template});
+  content.append(title,details);row.append(check,content);return row;
+}
+
+function render(){
+  const current=view(),isTemplates=current==='templates';
+  document.querySelectorAll('[data-view]').forEach(link=>{const active=link.dataset.view===current;link.classList.toggle('active',active);active?link.setAttribute('aria-current','page'):link.removeAttribute('aria-current');});
+  list.replaceChildren();list.setAttribute('aria-busy',String(!ready));$('#add-task').disabled=!ready;$('#add-task').hidden=current==='done';
+  if(!ready){list.innerHTML='<div class="empty-state"><p>読み込んでいます</p></div>';return;}
+  const visible=isTemplates?orderTemplates(templates):orderTasks(tasks,current==='done',current==='shopping'?'shopping':'todo');
+  if(!visible.length){list.innerHTML=`<div class="empty-state"><p>${current==='done'?'完了したタスクはありません':isTemplates?'テンプレートはありません':'タスクはありません'}</p></div>`;return;}
+  for(const item of visible)list.append(isTemplates?renderTemplate(item):renderTask(item,current==='done'));
+}
+
+async function refresh(){[tasks,templates]=await Promise.all([readTasks(),readTemplates()]);tasks=tasks.map(normalizeTask);render();}
+function defaultDraft(){const next=new Date();next.setHours(next.getHours()+1,0,0,0);return{name:'',timing:'',date:localDateValue(next),time:`${String(next.getHours()).padStart(2,'0')}:00`,memo:''};}
+function taskValues(){return Object.fromEntries(new FormData(taskForm));}
+function setTaskForm(values){for(const field of ['name','date','time','memo'])taskForm.elements.namedItem(field).value=values[field]||'';for(const radio of taskForm.elements.timing)radio.checked=radio.value===values.timing;updateDateFields();}
+function updateDateFields(){const scheduled=taskForm.elements.timing.value==='scheduled';$('#date-fields').hidden=!scheduled;taskForm.elements.date.required=scheduled;taskForm.elements.time.required=scheduled;}
+function showError(selector,message){$(selector).textContent=message;$(selector).hidden=!message;}
+
+async function openTaskForm({task=null,template=null,listName=null}={}){
+  if(!ready||taskDialog.open)return;
+  const current=view();formState=task?{mode:'edit',item:task,returnView:current,list:task.list}:template?{mode:'template',item:template,returnView:'templates',list:'todo'}:{mode:'create',item:null,returnView:current,list:listName||(current==='shopping'?'shopping':'todo')};
+  let values=defaultDraft();
+  if(task){const due=task.dueAt?new Date(task.dueAt):null;values={name:task.name,memo:task.memo,timing:task.timing,date:due?localDateValue(due):values.date,time:due?`${String(due.getHours()).padStart(2,'0')}:${String(due.getMinutes()).padStart(2,'0')}`:values.time};}
+  else if(template)values={...values,name:template.name,memo:template.memo};
+  else{try{await draftQueue.catch(()=>{});values={...values,...(await readDraft()||{})};}catch{}}
+  $('#form-title').textContent=task?'タスクを編集':'タスクを追加';$('#save-task').textContent=task?'保存する':'追加する';setTaskForm(values);showError('#form-error','');taskDialog.showModal();$('#task-name').focus();
+}
+
+function queueDraft(){if(formState.mode!=='create')return;const draft=taskValues();draftQueue=draftQueue.catch(()=>{}).then(()=>saveDraft(draft));}
+taskForm.addEventListener('input',event=>{if(event.target.name==='timing')updateDateFields();queueDraft();});
+taskForm.addEventListener('submit',async event=>{
+  event.preventDefault();if(saving||!taskForm.reportValidity())return;
+  let task;try{task=createTask({...taskValues(),list:formState.list},formState.mode==='edit'?formState.item:{});}catch(error){showError('#form-error',error.message);return;}
+  saving=true;showError('#form-error','');for(const input of taskForm.elements)input.disabled=true;
+  try{
+    if(formState.mode==='edit'){await updateTask(task);tasks=tasks.map(item=>item.id===task.id?task:item);}
+    else{await addTask(task);tasks=[...tasks,task];if(formState.mode==='create'){await clearDraft();}}
+    const returning=formState.returnView;taskDialog.close();taskForm.reset();location.hash=returning;render();channel?.postMessage('changed');notify(formState.mode==='edit'?'タスクを更新しました':'タスクを追加しました');navigator.storage?.persist?.().catch(()=>{});
+  }catch{showError('#form-error','保存できませんでした。入力内容は残っています。');}
+  finally{saving=false;for(const input of taskForm.elements)input.disabled=false;}
+});
+
+function openTemplateForm(template=null){
+  formState={mode:template?'edit-template':'create-template',item:template,returnView:'templates',list:'todo'};templateForm.reset();templateForm.elements.name.value=template?.name||'';templateForm.elements.memo.value=template?.memo||'';$('#template-form-title').textContent=template?'テンプレートを編集':'テンプレートを追加';$('#save-template').textContent=template?'保存する':'追加する';showError('#template-error','');templateDialog.showModal();templateForm.elements.name.focus();
+}
+templateForm.addEventListener('submit',async event=>{event.preventDefault();if(saving||!templateForm.reportValidity())return;let template;try{template=createTemplate(Object.fromEntries(new FormData(templateForm)),formState.item||{});}catch(error){showError('#template-error',error.message);return;}saving=true;try{if(formState.mode==='edit-template'){await updateTemplate(template);templates=templates.map(item=>item.id===template.id?template:item);}else{await addTemplate(template);templates=[...templates,template];}templateDialog.close();render();channel?.postMessage('changed');notify(formState.mode==='edit-template'?'テンプレートを更新しました':'テンプレートを追加しました');}catch{showError('#template-error','保存できませんでした。');}finally{saving=false;}});
+
+function openActions(target){actionTarget=target;$('#action-name').textContent=target.item.name;$('#action-dialog').showModal();}
+$('#edit-item').addEventListener('click',()=>{const target=actionTarget;$('#action-dialog').close();target?.kind==='template'?openTemplateForm(target.item):openTaskForm({task:target.item});});
+$('#delete-item').addEventListener('click',async()=>{const target=actionTarget;if(!target)return;$('#action-dialog').close();try{if(target.kind==='template'){await deleteTemplate(target.item.id);templates=templates.filter(item=>item.id!==target.item.id);}else{await deleteTask(target.item.id);tasks=tasks.filter(item=>item.id!==target.item.id);}expanded.delete(target.item.id);render();channel?.postMessage('changed');notify(target.kind==='template'?'テンプレートを削除しました':'タスクを削除しました');}catch{notify('削除できませんでした。',{error:true});}});
+
+async function complete(id,completed){
+  if(!ready||pending.has(id))return;const original=tasks.find(task=>task.id===id);if(!original)return;pending.add(id);
+  const row=list.querySelector(`[data-id="${CSS.escape(id)}"]`),started=performance.now();
+  if(completed&&row){row.querySelector('.check-task')?.classList.add('is-done');row.classList.add('completing');}
+  try{
+    const updated=await setTaskCompleted(id,completed);
+    if(completed)await new Promise(resolve=>setTimeout(resolve,Math.max(0,600-(performance.now()-started))));
+    tasks=tasks.map(task=>task.id===id?normalizeTask(updated):task);render();channel?.postMessage('changed');
+    if(completed)notify('タスクを「済」に移動しました',{actionLabel:'元に戻す',duration:6000,onAction:async()=>{const restored=await setTaskCompleted(id,false);tasks=tasks.map(task=>task.id===id?normalizeTask(restored):task);render();channel?.postMessage('changed');notify('元に戻しました');}});
+    else notify(original.list==='shopping'?'「買い物」に戻しました':'「やること」に戻しました');
+  }catch{render();notify('保存できませんでした。',{error:true});}
+  finally{pending.delete(id);render();}
+}
+
+function csvCell(value){const text=value==null?'':String(value);return /[",\r\n]/.test(text)?`"${text.replaceAll('"','""')}"`:text;}
+function exportCsv(){
+  const rows=[['record_type','id','name','memo','timing','due_at','list','created_at','completed_at']];
+  for(const task of tasks)rows.push(['task',task.id,task.name,task.memo,task.timing,task.dueAt??'',task.list,task.createdAt,task.completedAt??'']);
+  for(const template of templates)rows.push(['template',template.id,template.name,template.memo,'','','',template.createdAt,'']);
+  const blob=new Blob(['\ufeff'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`todo-${localDateValue(new Date())}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('CSVをエクスポートしました');
+}
+function parseCsv(text){let rows=[],row=[],cell='',quoted=false;for(let i=0;i<text.length;i++){const char=text[i];if(quoted){if(char==='"'&&text[i+1]==='"'){cell+='"';i++;}else if(char==='"')quoted=false;else cell+=char;}else if(char==='"')quoted=true;else if(char===','){row.push(cell);cell='';}else if(char==='\n'){row.push(cell.replace(/\r$/,''));rows.push(row);row=[];cell='';}else cell+=char;}row.push(cell.replace(/\r$/,''));if(row.some(Boolean))rows.push(row);return rows;}
+function importedData(text){
+  const rows=parseCsv(text.replace(/^\ufeff/,'')),header=rows.shift();if(!header||header[0]!=='record_type')throw new Error('このアプリから出力したCSVを選んでください。');const index=Object.fromEntries(header.map((name,i)=>[name,i])),result={tasks:[],templates:[]};
+  for(const row of rows){const get=name=>row[index[name]]??'',type=get('record_type'),existing={id:get('id')||crypto.randomUUID(),createdAt:Number(get('created_at'))||Date.now()};if(type==='template')result.templates.push(createTemplate({name:get('name'),memo:get('memo')},existing));else if(type==='task'){const timing=get('timing'),due=Number(get('due_at')),date=Number.isFinite(due)?new Date(due):null;const task=createTask({name:get('name'),memo:get('memo'),timing,date:date?localDateValue(date):'',time:date?`${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`:'',list:get('list')},existing);task.completedAt=Number(get('completed_at'))||null;result.tasks.push(task);}}
+  return result;
+}
+
+$('#add-task').addEventListener('click',()=>view()==='templates'?openTemplateForm():openTaskForm());
+document.querySelectorAll('.close-task').forEach(button=>button.addEventListener('click',()=>{if(!saving)taskDialog.close();}));document.querySelectorAll('.close-template').forEach(button=>button.addEventListener('click',()=>{if(!saving)templateDialog.close();}));
+$('#close-action').addEventListener('click',()=>$('#action-dialog').close());$('#app-menu').addEventListener('click',()=>$('#menu-dialog').showModal());$('#close-menu').addEventListener('click',()=>$('#menu-dialog').close());
+$('#open-templates').addEventListener('click',()=>{$('#menu-dialog').close();location.hash='templates';});$('#export-csv').addEventListener('click',()=>{exportCsv();$('#menu-dialog').close();});$('#import-csv').addEventListener('click',()=>$('#csv-file').click());
+$('#csv-file').addEventListener('change',async event=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;try{const records=importedData(await file.text());await importRecords(records);await refresh();$('#menu-dialog').close();channel?.postMessage('changed');notify(`${records.tasks.length+records.templates.length}件をインポートしました`);}catch(error){notify(error.message||'インポートできませんでした。',{error:true});}});
+$('#install-help').addEventListener('click',()=>{$('#menu-dialog').close();$('#help-dialog').showModal();});$('#close-help').addEventListener('click',()=>$('#help-dialog').close());$('#retry-storage').addEventListener('click',()=>location.reload());
+window.addEventListener('hashchange',render);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ready)refresh().catch(()=>notify('データを読み込めませんでした。',{error:true}));});if(channel)channel.onmessage=()=>{if(ready)refresh().catch(()=>{});};setInterval(()=>{if(ready&&document.visibilityState==='visible')render();},60000);
+function updateConnection(){$('#connection-status').textContent=!navigator.onLine?'オフライン・端末に保存します':offlineReady?'オフラインでも使用できます':'オフラインの準備をしています';}
+window.addEventListener('online',updateConnection);window.addEventListener('offline',updateConnection);
+async function prepareOffline(){if(!('serviceWorker'in navigator))return;try{await navigator.serviceWorker.register('./sw.js',{scope:'./'});await navigator.serviceWorker.ready;offlineReady=true;$('#offline-readiness').textContent='オフラインの準備ができました。';updateConnection();}catch{$('#offline-readiness').textContent='オフラインの準備に失敗しました。オンラインで再読み込みしてください。';}}
+function registerTools(){const context=document.modelContext;if(!context?.registerTool)return;const definitions=[{name:'list_tasks',title:'タスク一覧を読む',description:'端末に保存されたタスクを読みます。',inputSchema:{type:'object',properties:{completed:{type:'boolean'},list:{type:'string',enum:['todo','shopping']}},additionalProperties:false},annotations:{readOnlyHint:true},execute:async(input={})=>{await refresh();return orderTasks(tasks,input.completed??false,input.list||'todo');}},{name:'create_task',title:'タスクを追加',description:'端末に新しいタスクを保存します。',inputSchema:{type:'object',properties:{name:{type:'string'},memo:{type:'string'},timing:{type:'string',enum:['now','scheduled','later']},date:{type:'string'},time:{type:'string'},list:{type:'string',enum:['todo','shopping']}},required:['name','timing'],additionalProperties:false},annotations:{readOnlyHint:false},execute:async input=>{const task=createTask(input);await addTask(task);tasks.push(task);render();return task;}}];for(const tool of definitions){try{Promise.resolve(context.registerTool(tool)).catch(()=>{});}catch{}}}
+render();updateConnection();
+try{await openDatabase();await refresh();ready=true;render();registerTools();}catch{$('#storage-error').hidden=false;list.innerHTML='<div class="empty-state"><p>保存領域を利用できません</p></div>';list.setAttribute('aria-busy','false');}
+prepareOffline();
+
+</script>
+<!-- INLINE_APP_END -->
 </head>
 <body>
   <div class="app-shell">

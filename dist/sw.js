@@ -1,5 +1,5 @@
-const CACHE = 'hibi-todo-shell-v6';
-const ASSETS = ['./','./index.html','./styles.css','./app.js','./db.js','./task-model.js','./manifest.webmanifest','./icons/icon.svg','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png'];
+const CACHE = 'hibi-todo-shell-v7';
+const ASSETS = ['./','./index.html','./manifest.webmanifest','./icons/icon.svg','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png'];
 const base = new URL('./', self.location.href);
 const shellURLs = new Set(ASSETS.map(path => new URL(path, base).href));
 self.addEventListener('install', event => {
@@ -8,6 +8,7 @@ self.addEventListener('install', event => {
     // Never cache an authentication redirect as the offline app shell.
     const responses = await Promise.all(ASSETS.map(async path => { const url = new URL(path,base).href; const response = await fetch(new Request(url,{cache:'reload',credentials:'same-origin'})); if(!response.ok || response.redirected) throw new Error('Offline shell download failed'); return [url,response]; }));
     await Promise.all(responses.map(([url,response]) => cache.put(url,response)));
+    await self.skipWaiting();
   })());
 });
 self.addEventListener('activate', event => {
