@@ -45,4 +45,4 @@ export function setTaskCompleted(id,completed){return transaction(['tasks'],'rea
 export function readDraft(){return transaction(['meta'],'readonly',(tx,set)=>{tx.objectStore('meta').get('draft').onsuccess=e=>set(e.target.result?.value);});}
 export function saveDraft(value){return transaction(['meta'],'readwrite',tx=>tx.objectStore('meta').put({key:'draft',value}));}
 export function clearDraft(){return transaction(['meta'],'readwrite',tx=>tx.objectStore('meta').delete('draft'));}
-export function importRecords(records){return transaction(['tasks','templates'],'readwrite',tx=>{for(const task of records.tasks)tx.objectStore('tasks').put(task);for(const template of records.templates)tx.objectStore('templates').put(template);});}
+export function importRecords(records){return transaction(['tasks','templates'],'readwrite',tx=>{for(const task of records.tasks)tx.objectStore('tasks').add(task);for(const template of records.templates)tx.objectStore('templates').add(template);});}

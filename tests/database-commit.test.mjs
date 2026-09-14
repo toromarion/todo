@@ -32,3 +32,9 @@ test('completion is returned only after commit and a missing record aborts',asyn
   await tick();assert.equal(acknowledged,false);current.oncomplete();const updated=await saved;assert.ok(updated.completedAt>0);assert.equal(updated.name,'タスク');
   readResult=undefined;await assert.rejects(db.setTaskCompleted('missing',true));
 });
+test('import only inserts records and cannot overwrite existing ids',async()=>{
+  operations.length=0;
+  const saved=db.importRecords({tasks:[{id:'new-task'}],templates:[{id:'new-template'}]});await tick();
+  assert.deepEqual(current.stores,['tasks','templates']);assert.deepEqual(operations,[['add',{id:'new-task'}],['add',{id:'new-template'}]]);
+  current.oncomplete();await saved;
+});

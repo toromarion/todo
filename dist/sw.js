@@ -1,4 +1,4 @@
-const CACHE = 'hibi-todo-shell-v9';
+const CACHE = 'hibi-todo-shell-v10';
 const ASSETS = ['./','./index.html','./manifest.webmanifest','./icons/icon.svg','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png'];
 const base = new URL('./', self.location.href);
 const shellURLs = new Set(ASSETS.map(path => new URL(path, base).href));

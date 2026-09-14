@@ -207,7 +207,7 @@ function setTaskCompleted(id,completed){return transaction(['tasks'],'readwrite'
 function readDraft(){return transaction(['meta'],'readonly',(tx,set)=>{tx.objectStore('meta').get('draft').onsuccess=e=>set(e.target.result?.value);});}
 function saveDraft(value){return transaction(['meta'],'readwrite',tx=>tx.objectStore('meta').put({key:'draft',value}));}
 function clearDraft(){return transaction(['meta'],'readwrite',tx=>tx.objectStore('meta').delete('draft'));}
-function importRecords(records){return transaction(['tasks','templates'],'readwrite',tx=>{for(const task of records.tasks)tx.objectStore('tasks').put(task);for(const template of records.templates)tx.objectStore('templates').put(template);});}
+function importRecords(records){return transaction(['tasks','templates'],'readwrite',tx=>{for(const task of records.tasks)tx.objectStore('tasks').add(task);for(const template of records.templates)tx.objectStore('templates').add(template);});}
 
 
 // task-model.js
@@ -417,7 +417,7 @@ function exportCsv(){
 function parseCsv(text){let rows=[],row=[],cell='',quoted=false;for(let i=0;i<text.length;i++){const char=text[i];if(quoted){if(char==='"'&&text[i+1]==='"'){cell+='"';i++;}else if(char==='"')quoted=false;else cell+=char;}else if(char==='"')quoted=true;else if(char===','){row.push(cell);cell='';}else if(char==='\n'){row.push(cell.replace(/\r$/,''));rows.push(row);row=[];cell='';}else cell+=char;}row.push(cell.replace(/\r$/,''));if(row.some(Boolean))rows.push(row);return rows;}
 function importedData(text){
   const rows=parseCsv(text.replace(/^\ufeff/,'')),header=rows.shift();if(!header||header[0]!=='record_type')throw new Error('このアプリから出力したCSVを選んでください。');const index=Object.fromEntries(header.map((name,i)=>[name,i])),result={tasks:[],templates:[]};
-  for(const row of rows){const get=name=>row[index[name]]??'',type=get('record_type'),existing={id:get('id')||crypto.randomUUID(),createdAt:Number(get('created_at'))||Date.now()};if(type==='template')result.templates.push(createTemplate({name:get('name'),memo:get('memo')},existing));else if(type==='task'){const timing=get('timing'),due=Number(get('due_at')),date=Number.isFinite(due)?new Date(due):null;const task=createTask({name:get('name'),memo:get('memo'),timing,date:date?localDateValue(date):'',time:date?`${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`:'',list:get('list')},existing);task.completedAt=Number(get('completed_at'))||null;result.tasks.push(task);}}
+  for(const row of rows){const get=name=>row[index[name]]??'',type=get('record_type'),existing={id:crypto.randomUUID(),createdAt:Number(get('created_at'))||Date.now()};if(type==='template')result.templates.push(createTemplate({name:get('name'),memo:get('memo')},existing));else if(type==='task'){const timing=get('timing'),due=Number(get('due_at')),date=Number.isFinite(due)?new Date(due):null;const task=createTask({name:get('name'),memo:get('memo'),timing,date:date?localDateValue(date):'',time:date?`${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`:'',list:get('list')},existing);task.completedAt=Number(get('completed_at'))||null;result.tasks.push(task);}}
   return result;
 }
 
