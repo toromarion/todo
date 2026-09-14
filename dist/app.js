@@ -167,10 +167,13 @@ function registerTools(){const context=document.modelContext;if(!context?.regist
 const startupSnapshot=loadSnapshot();
 if(startupSnapshot){tasks=startupSnapshot.tasks.map(normalizeTask);templates=startupSnapshot.templates;ready=true;}
 render();updateConnection();
-try{
-  await openDatabase();const [storedTasks,storedTemplates]=await Promise.all([readTasks(),readTemplates()]);
-  if(!storedTasks.length&&!storedTemplates.length&&startupSnapshot&&(startupSnapshot.tasks.length||startupSnapshot.templates.length)){await importRecords(startupSnapshot);tasks=startupSnapshot.tasks.map(normalizeTask);templates=startupSnapshot.templates;}
-  else{tasks=storedTasks.map(normalizeTask);templates=storedTemplates;}
-  ready=true;saveSnapshot();render();registerTools();
-}catch{$('#storage-error').hidden=false;if(!ready){list.innerHTML='<div class="empty-state"><p>保存領域を利用できません</p></div>';list.setAttribute('aria-busy','false');}}
+async function initializeStoredData(){
+  try{
+    await openDatabase();const [storedTasks,storedTemplates]=await Promise.all([readTasks(),readTemplates()]);
+    if(!storedTasks.length&&!storedTemplates.length&&startupSnapshot&&(startupSnapshot.tasks.length||startupSnapshot.templates.length)){await importRecords(startupSnapshot);tasks=startupSnapshot.tasks.map(normalizeTask);templates=startupSnapshot.templates;}
+    else{tasks=storedTasks.map(normalizeTask);templates=storedTemplates;}
+    ready=true;saveSnapshot();render();registerTools();
+  }catch{$('#storage-error').hidden=false;if(!ready){list.innerHTML='<div class="empty-state"><p>保存領域を利用できません</p></div>';list.setAttribute('aria-busy','false');}}
+}
+initializeStoredData();
 prepareOffline();
