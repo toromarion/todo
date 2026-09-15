@@ -1,5 +1,7 @@
-const CACHE = 'hibi-todo-shell-v10';
-const ASSETS = ['./','./index.html','./manifest.webmanifest','./icons/icon.svg','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png'];
+const CACHE = 'hibi-todo-shell-v11';
+// Sites redirects index.html to ./; fetch only the canonical page during installation.
+// Navigation to either URL is served from the same cached page below.
+const ASSETS = ['./','./manifest.webmanifest','./icons/icon.svg','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png'];
 const base = new URL('./', self.location.href);
 const shellURLs = new Set(ASSETS.map(path => new URL(path, base).href));
 self.addEventListener('install', event => {

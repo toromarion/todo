@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile,access} from 'node:fs/promises';
 const source=await readFile(new URL('../dist/sw.js',import.meta.url),'utf8');
-function setup(failingPath) {
+function setup(failingPath, redirectIndex = false) {
   const handlers={}, stores=new Map(), network=[]; let offline=false;
   const caches={keys:async()=>[...stores.keys()],delete:async name=>stores.delete(name),open:async name=>{if(!stores.has(name)) stores.set(name,new Map());const data=stores.get(name);return {put:async(key,value)=>data.set(typeof key==='string'?key:key.url,value),match:async key=>data.get(typeof key==='string'?key:key.url)};}};
-  const context={URL,Request,Set,Promise,caches,self:{location:{href:'https://example.test/todo/sw.js'},clients:{claim:async()=>{}},skipWaiting:async()=>{},addEventListener:(name,fn)=>handlers[name]=fn},fetch:async request=>{network.push(request.url);if(offline||request.url.endsWith(failingPath||'NEVER')) throw Error('Network unavailable');return {ok:true,redirected:false,url:request.url};}};
+  const context={URL,Request,Set,Promise,caches,self:{location:{href:'https://example.test/todo/sw.js'},clients:{claim:async()=>{}},skipWaiting:async()=>{},addEventListener:(name,fn)=>handlers[name]=fn},fetch:async request=>{network.push(request.url);if(offline||request.url.endsWith(failingPath||'NEVER')) throw Error('Network unavailable');return {ok:true,redirected:redirectIndex&&request.url.endsWith('/index.html'),url:request.url};}};
   vm.runInNewContext(source,context);
   return {stores,network,caches,handlers,setOffline:()=>{offline=true;},event:async(name,request)=>{let result;handlers[name]({request,waitUntil:p=>result=p,respondWith:p=>result=p});return await result;}};
 }
@@ -29,7 +29,7 @@ test('offline navigation and every app asset are served without a network reques
   assert.equal(env.network.length,calls);
 });
 test('failed shell download rejects installation; unrelated caches are retained',async()=>{
-  const broken=setup('index.html'); await assert.rejects(broken.event('install'));
+  const broken=setup('/todo/'); await assert.rejects(broken.event('install'));
   assert.equal([...broken.stores.values()][0].size,0);
   const env=setup(); await env.caches.open('other-app'); await env.caches.open('hibi-todo-shell-old'); await env.event('install'); await env.event('activate');
   assert.ok(env.stores.has('other-app')); assert.ok(!env.stores.has('hibi-todo-shell-old'));
@@ -37,4 +37,13 @@ test('failed shell download rejects installation; unrelated caches are retained'
 test('non-GET and external requests are not intercepted',async()=>{
   const env=setup(); assert.equal(await env.event('fetch',{method:'POST',url:'https://example.test/todo/'}),undefined);
   assert.equal(await env.event('fetch',{method:'GET',url:'https://external.test/app.js'}),undefined);
+});
+test('hosting index redirect does not prevent installation or offline launches',async()=>{
+  const env=setup(undefined,true);await env.event('install');await env.event('activate');
+  const calls=env.network.length;env.setOffline();
+  for(const path of ['', '?source=home', 'index.html']){
+    const response=await env.event('fetch',{method:'GET',mode:'navigate',url:'https://example.test/todo/'+path});
+    assert.equal(response.url,'https://example.test/todo/');
+  }
+  assert.equal(env.network.length,calls);
 });

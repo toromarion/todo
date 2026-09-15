@@ -11,6 +11,7 @@
 
 1. `git status --short` とこのファイルを確認
 2. `npm run check` と `npm test` を実行
+   ソースを編集した場合は先に `npm run build` でインラインHTMLを再生成する。
 3. 未完了項目から続行
 4. 完了後にSitesへ保存・公開
 
@@ -25,6 +26,14 @@
 - [x] Sitesへ公開（Version 5 / Deployment `appgdep_6aa6c6f3e5c081919d56ea5de588a752`）
 
 ## Sites
+
+## 2026-09-15 調査と修正
+
+- iPhoneでオフライン起動できないことをユーザーが確認。
+- 公開先の `/index.html` は HTTP 307 で `/` へ転送される。旧Service Workerはこの転送を拒否し、キャッシュのインストール全体が失敗していた。
+- 同じ転送条件の回帰テストで旧コードの失敗を再現。保存対象を正規URL `./` に統一する修正を実施。
+- CSVインポートは全行に新規IDを発行し、addのみで保存する修正（dee42789de08ef709a60a4a247f8ec81c81fe976）も次回公開に含む。
+- iPhoneの修正後起動時間は未実測。端末内DBとデータの移行・削除は行わない。
 
 - Project ID: `appgprj_6aa66df33a148191be69f456c4a37a11`
 - URL: https://hibi-todo-m7q4.cwzwjm9w6q.chatgpt.site
