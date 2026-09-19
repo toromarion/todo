@@ -1,4 +1,4 @@
-const CACHE = 'hibi-todo-shell-v11';
+const CACHE = 'hibi-todo-shell-v12';
 // Sites redirects index.html to ./; fetch only the canonical page during installation.
 // Navigation to either URL is served from the same cached page below.
 const ASSETS = ['./','./manifest.webmanifest','./icons/icon.svg','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png'];

@@ -1,4 +1,4 @@
-import {openDatabase,readTasks,readTemplates,addTask,updateTask,deleteTask,addTemplate,updateTemplate,deleteTemplate,setTaskCompleted,readDraft,saveDraft,clearDraft,importRecords} from './db.js';
+import {openDatabase,readTasks,readTemplates,addTask,updateTask,deleteTask,addTemplate,updateTemplate,deleteTemplate,setTaskCompleted,readDraft,saveDraft,importRecords} from './db.js';
 import {createTask,createTemplate,normalizeTask,orderTasks,orderTemplates,localDateValue,dueLabel} from './task-model.js';
 
 const $=selector=>document.querySelector(selector);
@@ -86,7 +86,7 @@ function render(){
 }
 
 async function refresh(){[tasks,templates]=await Promise.all([readTasks(),readTemplates()]);tasks=tasks.map(normalizeTask);saveSnapshot();render();}
-function defaultDraft(){const next=new Date();next.setHours(next.getHours()+1,0,0,0);return{name:'',timing:'',date:localDateValue(next),time:`${String(next.getHours()).padStart(2,'0')}:00`,memo:''};}
+function defaultDraft(){const next=new Date();next.setHours(next.getHours()+1,0,0,0);return{name:'',timing:'now',date:localDateValue(next),time:`${String(next.getHours()).padStart(2,'0')}:00`,memo:''};}
 function taskValues(){return Object.fromEntries(new FormData(taskForm));}
 function setTaskForm(values){for(const field of ['name','date','time','memo'])taskForm.elements.namedItem(field).value=values[field]||'';for(const radio of taskForm.elements.timing)radio.checked=radio.value===values.timing;updateDateFields();}
 function updateDateFields(){const scheduled=taskForm.elements.timing.value==='scheduled';$('#date-fields').hidden=!scheduled;taskForm.elements.date.required=scheduled;taskForm.elements.time.required=scheduled;}
@@ -98,7 +98,7 @@ async function openTaskForm({task=null,template=null,listName=null}={}){
   let values=defaultDraft();
   if(task){const due=task.dueAt?new Date(task.dueAt):null;values={name:task.name,memo:task.memo,timing:task.timing,date:due?localDateValue(due):values.date,time:due?`${String(due.getHours()).padStart(2,'0')}:${String(due.getMinutes()).padStart(2,'0')}`:values.time};}
   else if(template)values={...values,name:template.name,memo:template.memo};
-  else{try{await draftQueue.catch(()=>{});values={...values,...(await readDraft()||{})};}catch{}}
+  else{try{await draftQueue.catch(()=>{});values={...values,...(await readDraft()||{})};if(!['now','scheduled','later'].includes(values.timing))values.timing='now';}catch{}}
   $('#form-title').textContent=task?'タスクを編集':'タスクを追加';$('#save-task').textContent=task?'保存する':'追加する';setTaskForm(values);showError('#form-error','');taskDialog.showModal();$('#task-name').focus();
 }
 
@@ -107,13 +107,18 @@ taskForm.addEventListener('input',event=>{if(event.target.name==='timing')update
 taskForm.addEventListener('submit',async event=>{
   event.preventDefault();if(saving||!taskForm.reportValidity())return;
   let task;try{task=createTask({...taskValues(),list:formState.list},formState.mode==='edit'?formState.item:{});}catch(error){showError('#form-error',error.message);return;}
+  const mode=formState.mode,returning=formState.returnView;
+  let savedAndKeptOpen=false;
   saving=true;showError('#form-error','');for(const input of taskForm.elements)input.disabled=true;
   try{
-    if(formState.mode==='edit'){await updateTask(task);tasks=tasks.map(item=>item.id===task.id?task:item);}
-    else{await addTask(task);tasks=[...tasks,task];if(formState.mode==='create'){await clearDraft();}}
-    const returning=formState.returnView;saveSnapshot();taskDialog.close();taskForm.reset();location.hash=returning;render();channel?.postMessage('changed');notify(formState.mode==='edit'?'タスクを更新しました':'タスクを追加しました');navigator.storage?.persist?.().catch(()=>{});
+    if(mode==='edit'){await updateTask(task);tasks=tasks.map(item=>item.id===task.id?task:item);}
+    else{if(mode==='create')await draftQueue.catch(()=>{});await addTask(task,mode==='create');tasks=[...tasks,task];}
+    saveSnapshot();
+    if(mode==='create'){setTaskForm(defaultDraft());savedAndKeptOpen=true;}
+    else{taskDialog.close();taskForm.reset();location.hash=returning;}
+    render();channel?.postMessage('changed');notify(mode==='edit'?'タスクを更新しました':'タスクを追加しました');navigator.storage?.persist?.().catch(()=>{});
   }catch{showError('#form-error','保存できませんでした。入力内容は残っています。');}
-  finally{saving=false;for(const input of taskForm.elements)input.disabled=false;}
+  finally{saving=false;for(const input of taskForm.elements)input.disabled=false;if(savedAndKeptOpen)$('#task-name').focus();}
 });
 
 function openTemplateForm(template=null){
