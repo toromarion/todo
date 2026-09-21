@@ -5,7 +5,7 @@ const project=resolve(import.meta.dirname,'..');
 const indexPath=resolve(project,'dist/index.html');
 const html=await readFile(indexPath,'utf8');
 const css=await readFile(resolve(project,'dist/styles.css'),'utf8');
-const moduleFiles=['db.js','task-model.js','app.js'];
+const moduleFiles=['db.js','task-model.js','reorder.js','app.js'];
 const modules=[];
 for(const file of moduleFiles){
   const source=await readFile(resolve(project,'dist',file),'utf8');
