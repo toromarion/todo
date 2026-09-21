@@ -35,7 +35,7 @@ const put = (store,value) => transaction([store],'readwrite',tx=>tx.objectStore(
 const remove = (store,id) => transaction([store],'readwrite',tx=>tx.objectStore(store).delete(id));
 export const readTasks=()=>readAll('tasks');
 export const readTemplates=()=>readAll('templates');
-export const addTask=(task,clearSavedDraft=false)=>transaction(clearSavedDraft?['tasks','meta']:['tasks'],'readwrite',tx=>{tx.objectStore('tasks').add(task);if(clearSavedDraft)tx.objectStore('meta').delete('draft');});
+export const addTask=(task,clearSavedDraft=false,displayOrder=null)=>transaction(clearSavedDraft||displayOrder?['tasks','meta']:['tasks'],'readwrite',tx=>{tx.objectStore('tasks').add(task);if(clearSavedDraft)tx.objectStore('meta').delete('draft');if(displayOrder)tx.objectStore('meta').put({key:'display-order',value:displayOrder});});
 export const updateTask=task=>put('tasks',task);
 export const deleteTask=id=>remove('tasks',id);
 export const addTemplate=template=>transaction(['templates'],'readwrite',tx=>tx.objectStore('templates').add(template));
@@ -45,4 +45,6 @@ export function setTaskCompleted(id,completed){return transaction(['tasks'],'rea
 export function readDraft(){return transaction(['meta'],'readonly',(tx,set)=>{tx.objectStore('meta').get('draft').onsuccess=e=>set(e.target.result?.value);});}
 export function saveDraft(value){return transaction(['meta'],'readwrite',tx=>tx.objectStore('meta').put({key:'draft',value}));}
 export function clearDraft(){return transaction(['meta'],'readwrite',tx=>tx.objectStore('meta').delete('draft'));}
+export function readDisplayOrder(){return transaction(['meta'],'readonly',(tx,set)=>{tx.objectStore('meta').get('display-order').onsuccess=e=>set(e.target.result?.value);});}
+export function saveDisplayOrder(value){return transaction(['meta'],'readwrite',tx=>tx.objectStore('meta').put({key:'display-order',value}));}
 export function importRecords(records){return transaction(['tasks','templates'],'readwrite',tx=>{for(const task of records.tasks)tx.objectStore('tasks').add(task);for(const template of records.templates)tx.objectStore('templates').add(template);});}

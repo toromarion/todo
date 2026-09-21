@@ -38,3 +38,11 @@ test('import only inserts records and cannot overwrite existing ids',async()=>{
   assert.deepEqual(current.stores,['tasks','templates']);assert.deepEqual(operations,[['add',{id:'new-task'}],['add',{id:'new-template'}]]);
   current.oncomplete();await saved;
 });
+test('display order is stored in local metadata',async()=>{
+  operations.length=0;const value={todo:['b','a'],shopping:['s'],templates:['t']};
+  const saved=db.saveDisplayOrder(value);await tick();assert.deepEqual(operations,[['put',{key:'display-order',value}]]);current.oncomplete();await saved;
+});
+test('a new task and its display order commit together',async()=>{
+  operations.length=0;const value={todo:['new','old'],shopping:[],templates:[]};
+  const saved=db.addTask({id:'new'},false,value);await tick();assert.deepEqual(current.stores,['tasks','meta']);assert.deepEqual(operations,[['add',{id:'new'}],['put',{key:'display-order',value}]]);current.oncomplete();await saved;
+});

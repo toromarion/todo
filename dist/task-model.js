@@ -34,16 +34,34 @@ export function createTemplate(input, existing = {}) {
   return {id:existing.id || crypto.randomUUID(), name:input.name.trim(), memo:input.memo || '', createdAt:Number.isFinite(existing.createdAt)?existing.createdAt:Date.now()};
 }
 
-export function orderTasks(tasks, completed = false, list = 'todo') {
+function applyManualOrder(items,manualOrder) {
+  if(!Array.isArray(manualOrder)||!manualOrder.length)return items;
+  const positions=new Map(manualOrder.map((id,index)=>[id,index]));
+  return [...items].sort((a,b)=>(positions.get(a.id)??Infinity)-(positions.get(b.id)??Infinity));
+}
+
+export function insertTaskOrder(currentOrder,id,timing) {
+  const remaining=(Array.isArray(currentOrder)?currentOrder:[]).filter(item=>item!==id);
+  return timing==='now'?[id,...remaining]:[...remaining,id];
+}
+
+export function mergeVisibleOrder(savedOrder,visibleOrder) {
+  const visible=[...new Set(Array.isArray(visibleOrder)?visibleOrder:[])],visibleSet=new Set(visible),saved=[...new Set(Array.isArray(savedOrder)?savedOrder:[])];
+  let index=0;const merged=saved.map(id=>visibleSet.has(id)?visible[index++]:id);
+  return [...merged,...visible.slice(index)];
+}
+
+export function orderTasks(tasks, completed = false, list = 'todo', manualOrder = []) {
   const normalized = tasks.map(normalizeTask).filter(task => Boolean(task.completedAt) === completed && (completed || task.list === list));
-  return normalized.sort((a,b) => {
+  const ordered=normalized.sort((a,b) => {
     if(completed) return b.completedAt-a.completedAt || a.createdAt-b.createdAt || a.id.localeCompare(b.id);
     const rank = {now:0,scheduled:1,later:2};
     return rank[a.timing]-rank[b.timing] || (a.timing === 'scheduled' ? a.dueAt-b.dueAt : a.createdAt-b.createdAt) || a.id.localeCompare(b.id);
   });
+  return completed?ordered:applyManualOrder(ordered,manualOrder);
 }
 
-export function orderTemplates(templates) { return [...templates].sort((a,b) => a.createdAt-b.createdAt || a.id.localeCompare(b.id)); }
+export function orderTemplates(templates,manualOrder=[]) { return applyManualOrder([...templates].sort((a,b) => a.createdAt-b.createdAt || a.id.localeCompare(b.id)),manualOrder); }
 
 export function dueLabel(timestamp, now = new Date()) {
   const due = new Date(timestamp), today = localDateValue(due) === localDateValue(now), tomorrow = new Date(now); tomorrow.setDate(tomorrow.getDate()+1);

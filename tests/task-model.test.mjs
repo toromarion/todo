@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createTask,createTemplate,normalizeTask,orderTasks,orderTemplates,localDateValue,dueLabel} from '../dist/task-model.js';
+import {createTask,createTemplate,normalizeTask,orderTasks,orderTemplates,insertTaskOrder,mergeVisibleOrder,localDateValue,dueLabel} from '../dist/task-model.js';
 
 test('scheduled task preserves local date and time',()=>{
   const task=createTask({name:'  買い物 <script>  ',timing:'scheduled',date:'2028-02-29',time:'23:45',memo:'一行目\n二行目',list:'shopping'});
@@ -39,6 +39,22 @@ test('completed tasks combine both lists and newest completion first',()=>{
   assert.deepEqual(orderTasks(tasks,true).map(t=>t.id),['b','a']);
 });
 
+test('manual order is applied independently after the default task order',()=>{
+  const tasks=[{id:'a',timing:'now',list:'todo',createdAt:1,completedAt:null},{id:'b',timing:'later',list:'todo',createdAt:2,completedAt:null},{id:'c',timing:'scheduled',dueAt:3,list:'todo',createdAt:3,completedAt:null}];
+  assert.deepEqual(orderTasks(tasks,false,'todo',['b','a']).map(t=>t.id),['b','a','c']);
+  assert.deepEqual(orderTasks(tasks,false,'todo',['missing','a']).map(t=>t.id),['a','c','b']);
+});
+
+test('new immediate tasks go first while dated and later tasks go last',()=>{
+  assert.deepEqual(insertTaskOrder(['a','b'],'new','now'),['new','a','b']);
+  assert.deepEqual(insertTaskOrder(['a','b'],'new','scheduled'),['a','b','new']);
+  assert.deepEqual(insertTaskOrder(['a','b'],'new','later'),['a','b','new']);
+});
+
+test('reordering visible tasks keeps completed task positions available for undo',()=>{
+  assert.deepEqual(mergeVisibleOrder(['a','done','b'],['b','a']),['b','done','a']);
+});
+
 test('legacy task becomes a scheduled todo',()=>{assert.deepEqual(normalizeTask({id:'old',dueAt:123}).timing,'scheduled');assert.equal(normalizeTask({id:'old',dueAt:123}).list,'todo');});
 test('date label marks overdue without adding overdue wording',()=>{const info=dueLabel(new Date('2026-12-31T22:00:00').getTime(),new Date('2026-12-31T23:00:00'));assert.equal(info.status,'overdue');assert.doesNotMatch(info.text,/期限超過/);});
-test('templates validate and keep registration order',()=>{const a=createTemplate({name:'A',memo:'m'},{id:'a',createdAt:2}),b=createTemplate({name:'B'},{id:'b',createdAt:1});assert.deepEqual(orderTemplates([a,b]).map(t=>t.id),['b','a']);assert.throws(()=>createTemplate({name:' '}));});
+test('templates validate and support a saved manual order',()=>{const a=createTemplate({name:'A',memo:'m'},{id:'a',createdAt:2}),b=createTemplate({name:'B'},{id:'b',createdAt:1});assert.deepEqual(orderTemplates([a,b]).map(t=>t.id),['b','a']);assert.deepEqual(orderTemplates([a,b],['a','b']).map(t=>t.id),['a','b']);assert.throws(()=>createTemplate({name:' '}));});
