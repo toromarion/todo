@@ -58,6 +58,7 @@ function persistCurrentOrder(key){
 
 function addLongPress(element,target,reorderKey=''){
   const row=element.closest('.task-row');let timer,startX=0,startY=0,armed=false,dragging=false,pointerId=null,lastTouchAt=0;
+  element.addEventListener('selectstart',event=>event.preventDefault());element.addEventListener('dragstart',event=>event.preventDefault());
   const cancelTimer=()=>{clearTimeout(timer);timer=null;};
   const arm=()=>{armed=true;element.dataset.longPressed='true';navigator.vibrate?.(20);if(reorderKey)row.classList.add('reorder-ready');else openActions(target);};
   const beginDrag=()=>{if(dragging)return;dragging=true;row.classList.remove('reorder-ready');row.classList.add('dragging');document.body.classList.add('reordering');};
