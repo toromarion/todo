@@ -57,18 +57,22 @@ function persistCurrentOrder(key){
 }
 
 function addLongPress(element,target,reorderKey=''){
-  const row=element.closest('.task-row');let timer,startX=0,startY=0,armed=false,dragging=false,pointerId=null,lastTouchAt=0;
+  const row=element.closest('.task-row');let timer,startX=0,startY=0,lastTouchY=0,armed=false,dragging=false,pointerId=null,lastTouchAt=0,ghost=null,grabOffsetY=0;
+  if(reorderKey)element.classList.add('can-reorder');
   element.addEventListener('selectstart',event=>event.preventDefault());element.addEventListener('dragstart',event=>event.preventDefault());
   const cancelTimer=()=>{clearTimeout(timer);timer=null;};
   const arm=()=>{armed=true;element.dataset.longPressed='true';navigator.vibrate?.(20);if(reorderKey)row.classList.add('reorder-ready');else openActions(target);};
-  const beginDrag=()=>{if(dragging)return;dragging=true;row.classList.remove('reorder-ready');row.classList.add('dragging');document.body.classList.add('reordering');};
-  const finish=()=>{cancelTimer();if(!reorderKey||!armed)return;if(dragging){row.classList.remove('dragging');document.body.classList.remove('reordering');persistCurrentOrder(reorderKey);}else{row.classList.remove('reorder-ready');openActions(target);}armed=false;dragging=false;};
+  const clearDragVisuals=()=>{ghost?.remove();ghost=null;row.classList.remove('reorder-ready','dragging');document.body.classList.remove('reordering');};
+  const beginDrag=clientY=>{if(dragging)return;dragging=true;const rect=row.getBoundingClientRect();grabOffsetY=clientY-rect.top;ghost=row.cloneNode(true);ghost.classList.remove('reorder-ready','dragging');ghost.classList.add('drag-ghost');ghost.removeAttribute('data-id');ghost.setAttribute('aria-hidden','true');ghost.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));ghost.style.left=`${rect.left}px`;ghost.style.top=`${rect.top}px`;ghost.style.width=`${rect.width}px`;ghost.style.height=`${rect.height}px`;row.classList.remove('reorder-ready');row.classList.add('dragging');document.body.classList.add('reordering');document.body.append(ghost);};
+  const updateDrag=clientY=>{beginDrag(clientY);ghost.style.top=`${clientY-grabOffsetY}px`;moveDraggedRow(row,clientY);};
+  const finish=()=>{cancelTimer();if(!reorderKey||!armed)return;if(dragging){clearDragVisuals();persistCurrentOrder(reorderKey);}else{clearDragVisuals();openActions(target);}armed=false;dragging=false;};
+  const cancel=()=>{cancelTimer();clearDragVisuals();armed=false;dragging=false;};
   element.addEventListener('pointerdown',event=>{if(event.pointerType==='touch'||event.button!==0)return;pointerId=event.pointerId;startX=event.clientX;startY=event.clientY;timer=setTimeout(()=>{arm();if(reorderKey)element.setPointerCapture?.(pointerId);},650);});
-  element.addEventListener('pointermove',event=>{if(event.pointerType==='touch')return;const moved=Math.hypot(event.clientX-startX,event.clientY-startY);if(!armed){if(moved>10)cancelTimer();return;}if(reorderKey&&moved>5){event.preventDefault();beginDrag();moveDraggedRow(row,event.clientY);}});
-  element.addEventListener('pointerup',event=>{if(event.pointerType!=='touch')finish();});element.addEventListener('pointercancel',()=>{cancelTimer();row?.classList.remove('reorder-ready','dragging');document.body.classList.remove('reordering');});
-  element.addEventListener('touchstart',event=>{if(event.touches.length!==1)return;lastTouchAt=Date.now();const touch=event.touches[0];startX=touch.clientX;startY=touch.clientY;timer=setTimeout(arm,650);},{passive:true});
-  element.addEventListener('touchmove',event=>{const touch=event.touches[0];if(!touch)return;const moved=Math.hypot(touch.clientX-startX,touch.clientY-startY);if(!armed){if(moved>10)cancelTimer();return;}if(reorderKey&&moved>5){event.preventDefault();beginDrag();moveDraggedRow(row,touch.clientY);}},{passive:false});
-  element.addEventListener('touchend',finish);element.addEventListener('touchcancel',()=>{cancelTimer();row?.classList.remove('reorder-ready','dragging');document.body.classList.remove('reordering');});
+  element.addEventListener('pointermove',event=>{if(event.pointerType==='touch')return;const moved=Math.hypot(event.clientX-startX,event.clientY-startY);if(!armed){if(moved>10)cancelTimer();return;}if(reorderKey&&moved>5){event.preventDefault();updateDrag(event.clientY);}});
+  element.addEventListener('pointerup',event=>{if(event.pointerType!=='touch')finish();});element.addEventListener('pointercancel',event=>{if(event.pointerType!=='touch')cancel();});
+  element.addEventListener('touchstart',event=>{if(event.touches.length!==1)return;lastTouchAt=Date.now();const touch=event.touches[0];startX=touch.clientX;startY=touch.clientY;lastTouchY=touch.clientY;timer=setTimeout(arm,650);},{passive:true});
+  element.addEventListener('touchmove',event=>{const touch=event.touches[0];if(!touch)return;event.preventDefault();const moved=Math.hypot(touch.clientX-startX,touch.clientY-startY);if(!armed){if(moved>10)cancelTimer();if(Math.abs(touch.clientY-lastTouchY)>1)window.scrollBy(0,lastTouchY-touch.clientY);lastTouchY=touch.clientY;return;}if(reorderKey&&moved>5)updateDrag(touch.clientY);},{passive:false});
+  element.addEventListener('touchend',finish);element.addEventListener('touchcancel',cancel);
   element.addEventListener('contextmenu',event=>{event.preventDefault();cancelTimer();if(Date.now()-lastTouchAt<1200)return;element.dataset.longPressed='true';if(!dragging)openActions(target);});
 }
 
