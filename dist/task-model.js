@@ -23,7 +23,8 @@ export function createTask(input, existing = {}) {
   return {
     id: existing.id || crypto.randomUUID(), name: input.name.trim(), memo: input.memo || '', timing: input.timing,
     dueAt, list: input.list === 'shopping' ? 'shopping' : existing.list === 'shopping' ? 'shopping' : 'todo',
-    createdAt: Number.isFinite(existing.createdAt) ? existing.createdAt : Date.now(), completedAt: existing.completedAt ?? null
+    createdAt: Number.isFinite(existing.createdAt) ? existing.createdAt : Date.now(), completedAt: existing.completedAt ?? null,
+    ...(existing.routineId ? {routineId:existing.routineId} : {})
   };
 }
 

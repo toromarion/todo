@@ -1,0 +1,83 @@
+// Run with: node scripts/test-routine-browser.mjs <playwright/index.mjs> <browser.exe>
+// Uses an isolated browser profile and local-only sample records.
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve,extname} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const {chromium}=await import(pathToFileURL(resolve(process.argv[2])));
+const root=resolve('dist');
+const server=http.createServer(async(req,res)=>{
+  try{const path=new URL(req.url,'http://localhost').pathname,file=resolve(root,'.'+(path==='/'?'/index.html':path));if(!file.startsWith(root))throw Error();res.setHeader('Content-Type',extname(file)==='.js'?'text/javascript':extname(file)==='.html'?'text/html':'text/plain');res.end(await readFile(file));}catch{res.writeHead(404);res.end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+let browser;
+try{
+  browser=await chromium.launch({executablePath:process.argv[3],headless:true});
+  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,serviceWorkers:'block'});
+  const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(`http://127.0.0.1:${server.address().port}/manifest.webmanifest`);
+  await page.evaluate(()=>new Promise((resolve,reject)=>{
+    const request=indexedDB.open('hibi-todo',2);
+    request.onupgradeneeded=()=>{for(const name of ['tasks','templates','meta'])request.result.createObjectStore(name,{keyPath:name==='meta'?'key':'id'});};
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{const tx=request.result.transaction('tasks','readwrite');tx.objectStore('tasks').add({id:'legacy-shopping',name:'以前の買い物',memo:'',timing:'now',dueAt:null,list:'shopping',createdAt:1,completedAt:null});tx.oncomplete=()=>{request.result.close();resolve();};tx.onerror=()=>reject(tx.error);};
+  }));
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.waitForFunction(()=>!document.querySelector('#add-task').disabled);
+  await page.evaluate(()=>location.hash='shopping');
+  assert.equal(await page.locator('.task-row').count(),1);
+  assert.match(await page.locator('.task-row').innerText(),/以前の買い物/);
+  await page.locator('#app-menu').click();await page.locator('#open-routines').click();
+  assert.equal(await page.evaluate(()=>location.hash),'#routines');
+  await page.locator('#add-task').click();
+  await page.locator('#routine-form [name="name"]').fill('洗濯');
+  await page.locator('#routine-frequency').fill('1');
+  await page.locator('#routine-memo').fill('洗剤を補充');
+  await page.locator('#save-routine').click();
+  await page.waitForFunction(()=>!document.querySelector('#routine-dialog').open);
+  assert.equal(await page.locator('.routine-row').count(),1);
+  await page.locator('.row-menu').click();await page.locator('#add-routine-task').click();
+  await page.waitForFunction(()=>document.querySelector('#toast-message').textContent.includes('既にあります'));
+  assert.match(await page.locator('#toast-message').innerText(),/既にあります/);
+  await page.evaluate(()=>location.hash='todo');
+  await page.waitForFunction(()=>document.querySelector('#task-filters').hidden===false);
+  assert.equal(await page.locator('.routine-task').count(),1);
+  await page.screenshot({path:'.sites-runtime/routine-todo-mobile.png',fullPage:true});
+  await page.locator('[data-filter="other"]').click();assert.equal(await page.locator('.task-row').count(),0);
+  await page.reload();await page.waitForFunction(()=>!document.querySelector('#add-task').disabled);
+  assert.equal(await page.locator('[data-filter="all"]').getAttribute('aria-pressed'),'true');
+  await page.locator('.routine-task .check-task').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.routine-task').length===0);
+  let state=await page.evaluate(async()=>{const db=await import('/db.js');return (await db.readRoutines())[0];});
+  assert.equal(state.history.length,1);assert.equal(state.lastCompletedAt,state.history[0]);
+  await page.evaluate(()=>location.hash='done');await page.locator('.task-row .check-task').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.task-row').length===0);
+  state=await page.evaluate(async()=>{const db=await import('/db.js');return (await db.readRoutines())[0];});
+  assert.deepEqual(state.history,[]);assert.equal(state.lastCompletedAt,null);
+  await page.evaluate(()=>location.hash='todo');await page.locator('.routine-task .check-task').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.routine-task').length===0);
+  const future=await page.evaluate(async()=>{const db=await import('/db.js');const date=new Date();date.setDate(date.getDate()+1);date.setHours(0,0,0,0);return db.materializeDueRoutines(date.getTime());});
+  assert.equal(future.created.length,1);
+  const duplicate=await page.evaluate(async()=>{const db=await import('/db.js');const date=new Date();date.setDate(date.getDate()+2);return db.materializeDueRoutines(date.getTime());});
+  assert.equal(duplicate.created.length,0);
+  await page.reload();await page.waitForFunction(()=>!document.querySelector('#add-task').disabled);
+  assert.equal(await page.locator('.routine-task').count(),1);
+  assert.match(await page.locator('.routine-last-badge').innerText(),/前回/);
+  await page.locator('#app-menu').click();await page.locator('#open-routines').click();
+  await page.locator('#add-task').click();
+  await page.locator('#routine-form [name="name"]').fill('掃除');
+  await page.locator('#routine-frequency').fill('7');
+  await page.locator('#routine-history').fill(new Date().toLocaleDateString('sv-SE'));
+  await page.locator('#save-routine').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.routine-row').length===2);
+  const routineIds=()=>page.locator('.routine-row').evaluateAll(rows=>rows.map(row=>row.dataset.id));
+  const before=await routineIds(),start=await page.locator('.reorder-handle').first().boundingBox(),end=await page.locator('.reorder-handle').last().boundingBox();
+  await page.mouse.move(start.x+start.width/2,start.y+start.height/2);await page.mouse.down();
+  await page.mouse.move(end.x+end.width/2,end.y+end.height/2+15,{steps:10});await page.mouse.up();
+  assert.deepEqual(await routineIds(),[before[1],before[0]]);
+  await page.reload();await page.waitForFunction(()=>document.querySelectorAll('.routine-row').length===2);
+  assert.deepEqual(await routineIds(),[before[1],before[0]]);
+  assert.deepEqual(errors,[]);
+  console.log('Legacy data migration, routine create, auto-add, duplicate prevention, completion history, undo, filter reset, recurrence and drag order OK');
+}finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
