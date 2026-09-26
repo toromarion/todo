@@ -14,8 +14,13 @@ export function createRoutine(input, existing = {}) {
   return {
     id: existing.id || crypto.randomUUID(), name: input.name.trim(), frequencyDays,
     memo: input.memo || '', history, lastCompletedAt: history.at(-1) ?? null,
+    targetList: input.targetList === 'shopping' ? 'shopping' : input.targetList === 'todo' ? 'todo' : existing.targetList === 'shopping' ? 'shopping' : 'todo',
     createdAt: Number.isFinite(existing.createdAt) ? existing.createdAt : Date.now()
   };
+}
+
+export function normalizeRoutine(routine) {
+  return createRoutine({...routine,targetList:routine?.targetList === 'shopping' ? 'shopping' : 'todo'},routine);
 }
 
 export function isRoutineDue(routine, now = Date.now()) {
@@ -29,7 +34,7 @@ export function isRoutineDue(routine, now = Date.now()) {
 
 export function routineTask(routine, now = Date.now()) {
   return {id:crypto.randomUUID(),routineId:routine.id,name:routine.name,memo:routine.memo,
-    timing:'now',dueAt:null,list:'todo',createdAt:now,completedAt:null};
+    timing:'now',dueAt:null,list:routine.targetList === 'shopping' ? 'shopping' : 'todo',createdAt:now,completedAt:null};
 }
 
 export function updateRoutineHistory(routine, completedAt, undo = false) {

@@ -1,16 +1,17 @@
 import {installReorderHandle} from './reorder.js';
-import {openDatabase,readTasks,readTemplates,readRoutines,addTask,updateTask,deleteTask,addTemplate,updateTemplate,deleteTemplate,addRoutine,updateRoutine,deleteRoutine,materializeDueRoutines,addRoutineTaskNow,setTaskCompleted,readDraft,saveDraft,readDisplayOrder,saveDisplayOrder,importRecords} from './db.js';
+import {openDatabase,readTasks,readTemplates,readRoutines,readWishes,addTask,updateTask,deleteTask,addTemplate,updateTemplate,deleteTemplate,addRoutine,updateRoutine,deleteRoutine,addWish,updateWish,deleteWish,materializeDueRoutines,addRoutineTaskNow,addCompletedRoutineTask,setTaskCompleted,readDraft,saveDraft,readDisplayOrder,saveDisplayOrder,importRecords} from './db.js';
 import {createTask,createTemplate,normalizeTask,orderTasks,orderTemplates,insertTaskOrder,mergeVisibleOrder,localDateValue,dueLabel} from './task-model.js';
-import {createRoutine,orderRoutines} from './routine-model.js';
+import {createRoutine,normalizeRoutine,orderRoutines} from './routine-model.js';
+import {createWish,orderWishes} from './wish-model.js';
 
 const $=selector=>document.querySelector(selector);
-const taskDialog=$('#task-dialog'),taskForm=$('#task-form'),templateDialog=$('#template-dialog'),templateForm=$('#template-form'),routineDialog=$('#routine-dialog'),routineForm=$('#routine-form'),list=$('#task-list');
-let tasks=[],templates=[],routines=[],displayOrder={todo:[],shopping:[],templates:[],routines:[]},expanded=new Set(),ready=false,saving=false,draftQueue=Promise.resolve(),toastTimer,offlineReady=false,taskFilter='all';
+const taskDialog=$('#task-dialog'),taskForm=$('#task-form'),templateDialog=$('#template-dialog'),templateForm=$('#template-form'),routineDialog=$('#routine-dialog'),routineForm=$('#routine-form'),routineDoneDialog=$('#routine-done-dialog'),routineDoneForm=$('#routine-done-form'),wishDialog=$('#wish-dialog'),wishForm=$('#wish-form'),list=$('#task-list');
+let tasks=[],templates=[],routines=[],wishes=[],displayOrder={todo:[],shopping:[],templates:[],routines:[],shoppingRoutines:[],wishes:[]},expanded=new Set(),ready=false,saving=false,draftQueue=Promise.resolve(),toastTimer,offlineReady=false,taskFilters={todo:'all',shopping:'all'};
 const SNAPSHOT_KEY='todo-fast-start-v1';
 let formState={mode:'create',item:null,returnView:'todo',list:'todo'},actionTarget=null;
 const pending=new Set();
 const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('hibi-todo-changes'):null;
-const views=new Set(['todo','shopping','done','templates','routines']);
+const views=new Set(['todo','shopping','done','templates','routines','shopping-routines','wishes']);
 const view=()=>{const name=location.hash.replace('#','');return views.has(name)?name:'todo';};
 const svg=paths=>`<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
 const calendar=svg('<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3v4m8-4v4M4 11h16"/>');
@@ -20,7 +21,7 @@ function loadSnapshot(){
   try{const value=JSON.parse(localStorage.getItem(SNAPSHOT_KEY));return value&&Array.isArray(value.tasks)&&Array.isArray(value.templates)?value:null;}catch{return null;}
 }
 function saveSnapshot(){
-  try{localStorage.setItem(SNAPSHOT_KEY,JSON.stringify({tasks,templates,routines,displayOrder,savedAt:Date.now()}));}catch{}
+  try{localStorage.setItem(SNAPSHOT_KEY,JSON.stringify({tasks,templates,routines,wishes,displayOrder,savedAt:Date.now()}));}catch{}
 }
 
 function notify(message,{error=false,actionLabel='',onAction=null,duration=4000}={}){
@@ -33,10 +34,10 @@ function setExpandedButton(title,details,id){
   title.addEventListener('click',event=>{if(title.dataset.longPressed==='true'){title.dataset.longPressed='false';event.preventDefault();return;}expanded.has(id)?expanded.delete(id):expanded.add(id);details.hidden=!expanded.has(id);title.setAttribute('aria-expanded',String(!details.hidden));});
 }
 
-function normalizeDisplayOrder(value){return Object.fromEntries(['todo','shopping','templates','routines'].map(key=>[key,Array.isArray(value?.[key])?value[key].filter(id=>typeof id==='string'):[]]));}
+function normalizeDisplayOrder(value){return Object.fromEntries(['todo','shopping','templates','routines','shoppingRoutines','wishes'].map(key=>[key,Array.isArray(value?.[key])?value[key].filter(id=>typeof id==='string'):[]]));}
 
 function existingOrder(key,extraId=''){
-  const existing=new Set(key==='templates'?templates.map(item=>item.id):key==='routines'?routines.map(item=>item.id):tasks.filter(item=>item.list===key).map(item=>item.id));if(extraId)existing.add(extraId);
+  const existing=new Set(key==='templates'?templates.map(item=>item.id):key==='routines'?routines.filter(item=>item.targetList!=='shopping').map(item=>item.id):key==='shoppingRoutines'?routines.filter(item=>item.targetList==='shopping').map(item=>item.id):key==='wishes'?wishes.map(item=>item.id):tasks.filter(item=>item.list===key).map(item=>item.id));if(extraId)existing.add(extraId);
   return displayOrder[key].filter(id=>existing.has(id));
 }
 
@@ -110,7 +111,7 @@ function renderTemplate(template){
   content.append(title,details);row.append(check,content);addReorderButton(row,'templates',template.name);return row;
 }
 
-function renderRoutine(routine){
+function renderRoutine(routine,orderKey){
   const row=document.createElement('article');row.className='task-row routine-row';row.dataset.id=routine.id;
   const mark=document.createElement('span');mark.className='routine-mark';mark.setAttribute('aria-hidden','true');mark.textContent='↻';
   const content=document.createElement('div'),title=document.createElement('button');title.className='task-title-button';title.type='button';title.setAttribute('aria-expanded',String(expanded.has(routine.id)));
@@ -121,36 +122,49 @@ function renderRoutine(routine){
   if(routine.history?.length){const history=document.createElement('p');history.className='routine-history';history.textContent=`直近の完了日: ${routine.history.map(shortDate).join('、')}`;details.append(history);}
   title.setAttribute('aria-controls',details.id);setExpandedButton(title,details,routine.id);addLongPress(title,{kind:'routine',item:routine});
   const menu=document.createElement('button');menu.type='button';menu.className='row-menu';menu.setAttribute('aria-label',`${routine.name}のメニュー`);menu.textContent='⋯';menu.addEventListener('click',()=>openActions({kind:'routine',item:routine}));
-  content.append(title,details);row.append(mark,content,menu);addReorderButton(row,'routines',routine.name);return row;
+  content.append(title,details);row.append(mark,content,menu);addReorderButton(row,orderKey,routine.name);return row;
+}
+
+function renderWish(wish){
+  const row=document.createElement('article');row.className='task-row wish-row';row.dataset.id=wish.id;
+  const check=document.createElement('button');check.type='button';check.className='check-task';check.setAttribute('aria-label',`${wish.name}を買い物に追加`);check.addEventListener('click',()=>openTaskForm({wish}));
+  const content=document.createElement('div'),title=document.createElement('button');title.className='task-title-button';title.type='button';title.setAttribute('aria-expanded',String(expanded.has(wish.id)));
+  const group=document.createElement('span');group.className='task-name-group';const name=document.createElement('span');name.textContent=wish.name;const badge=document.createElement('span');badge.className='wish-timing';badge.textContent=wish.buyTiming==='date'?shortDate(new Date(`${wish.buyDate}T12:00:00`).getTime()):wish.buyTiming==='sale'?'セール':'悩み中';group.append(name,badge);title.append(group);title.insertAdjacentHTML('beforeend',chevron);
+  const details=document.createElement('div');details.id=`details-${wish.id}`;details.className='task-details';details.hidden=!expanded.has(wish.id);
+  if(wish.memo){const memo=document.createElement('p');memo.className='task-memo';memo.textContent=wish.memo;details.append(memo);}
+  title.setAttribute('aria-controls',details.id);setExpandedButton(title,details,wish.id);addLongPress(title,{kind:'wish',item:wish});
+  content.append(title,details);row.append(check,content);addReorderButton(row,'wishes',wish.name);return row;
 }
 
 function render(){
   if(reorderActive)return;
-  const current=view(),isTemplates=current==='templates',isRoutines=current==='routines';
+  const current=view(),isTemplates=current==='templates',isRoutines=current==='routines'||current==='shopping-routines',isWishes=current==='wishes';
   document.querySelectorAll('[data-view]').forEach(link=>{const active=link.dataset.view===current;link.classList.toggle('active',active);active?link.setAttribute('aria-current','page'):link.removeAttribute('aria-current');});
-  $('#task-filters').hidden=current!=='todo';document.querySelectorAll('[data-filter]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.filter===taskFilter)));
+  const heading={templates:'テンプレート',routines:'ルーティーン','shopping-routines':'ルーティーン（買い物）',wishes:'ほしいもの'}[current]||'';$('#view-heading').textContent=heading;$('#view-heading').hidden=!heading;
+  $('#task-filters').hidden=!['todo','shopping'].includes(current);document.querySelectorAll('[data-filter]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.filter===(taskFilters[current]||'all'))));
   list.replaceChildren();list.setAttribute('aria-busy',String(!ready));$('#add-task').disabled=!ready;$('#add-task').hidden=current==='done';
   if(!ready){list.innerHTML='<div class="empty-state"><p>読み込んでいます</p></div>';return;}
-  const orderKey=isTemplates?'templates':isRoutines?'routines':current==='shopping'?'shopping':current==='todo'?'todo':'';
-  let visible=isTemplates?orderTemplates(templates,displayOrder.templates):isRoutines?orderRoutines(routines,displayOrder.routines):orderTasks(tasks,current==='done',current==='shopping'?'shopping':'todo',displayOrder[orderKey]||[]);
-  if(current==='todo'&&taskFilter!=='all')visible=visible.filter(task=>taskFilter==='routine'?Boolean(task.routineId):!task.routineId);
-  if(!visible.length){list.innerHTML=`<div class="empty-state"><p>${current==='done'?'完了したタスクはありません':isTemplates?'テンプレートはありません':isRoutines?'ルーティーンはありません':'タスクはありません'}</p></div>`;return;}
-  for(const item of visible)list.append(isTemplates?renderTemplate(item):isRoutines?renderRoutine(item):renderTask(item,current==='done',orderKey));
+  const routineList=current==='shopping-routines'?'shopping':'todo',orderKey=isTemplates?'templates':current==='routines'?'routines':current==='shopping-routines'?'shoppingRoutines':isWishes?'wishes':current==='shopping'?'shopping':current==='todo'?'todo':'';
+  let visible=isTemplates?orderTemplates(templates,displayOrder.templates):isRoutines?orderRoutines(routines.filter(item=>item.targetList===routineList),displayOrder[orderKey]):isWishes?orderWishes(wishes,displayOrder.wishes):orderTasks(tasks,current==='done',current==='shopping'?'shopping':'todo',displayOrder[orderKey]||[]);
+  const activeFilter=taskFilters[current]||'all';if(['todo','shopping'].includes(current)&&activeFilter!=='all')visible=visible.filter(task=>activeFilter==='routine'?Boolean(task.routineId):!task.routineId);
+  if(!visible.length){list.innerHTML=`<div class="empty-state"><p>${current==='done'?'完了したタスクはありません':isTemplates?'テンプレートはありません':isRoutines?'ルーティーンはありません':isWishes?'ほしいものはありません':'タスクはありません'}</p></div>`;return;}
+  for(const item of visible)list.append(isTemplates?renderTemplate(item):isRoutines?renderRoutine(item,orderKey):isWishes?renderWish(item):renderTask(item,current==='done',orderKey));
 }
 
-async function refresh(){await materializeDueRoutines();[tasks,templates,routines,displayOrder]=await Promise.all([readTasks(),readTemplates(),readRoutines(),readDisplayOrder().then(normalizeDisplayOrder)]);tasks=tasks.map(normalizeTask);saveSnapshot();render();}
+async function refresh(){await materializeDueRoutines();[tasks,templates,routines,wishes,displayOrder]=await Promise.all([readTasks(),readTemplates(),readRoutines(),readWishes(),readDisplayOrder().then(normalizeDisplayOrder)]);tasks=tasks.map(normalizeTask);routines=routines.map(normalizeRoutine);saveSnapshot();render();}
 function defaultDraft(){const next=new Date();next.setHours(next.getHours()+1,0,0,0);return{name:'',timing:'now',date:localDateValue(next),time:`${String(next.getHours()).padStart(2,'0')}:00`,memo:''};}
 function taskValues(){return Object.fromEntries(new FormData(taskForm));}
 function setTaskForm(values){for(const field of ['name','date','time','memo'])taskForm.elements.namedItem(field).value=values[field]||'';for(const radio of taskForm.elements.timing)radio.checked=radio.value===values.timing;updateDateFields();}
 function updateDateFields(){const scheduled=taskForm.elements.timing.value==='scheduled';$('#date-fields').hidden=!scheduled;taskForm.elements.date.required=scheduled;taskForm.elements.time.required=scheduled;}
 function showError(selector,message){$(selector).textContent=message;$(selector).hidden=!message;}
 
-async function openTaskForm({task=null,template=null,listName=null}={}){
+async function openTaskForm({task=null,template=null,wish=null,listName=null}={}){
   if(!ready||taskDialog.open)return;
-  const current=view();formState=task?{mode:'edit',item:task,returnView:current,list:task.list}:template?{mode:'template',item:template,returnView:'templates',list:'todo'}:{mode:'create',item:null,returnView:current,list:listName||(current==='shopping'?'shopping':'todo')};
+  const current=view();formState=task?{mode:'edit',item:task,returnView:current,list:task.list}:template?{mode:'template',item:template,returnView:'templates',list:'todo'}:wish?{mode:'wish',item:wish,returnView:'wishes',list:'shopping'}:{mode:'create',item:null,returnView:current,list:listName||(current==='shopping'?'shopping':'todo')};
   let values=defaultDraft();
   if(task){const due=task.dueAt?new Date(task.dueAt):null;values={name:task.name,memo:task.memo,timing:task.timing,date:due?localDateValue(due):values.date,time:due?`${String(due.getHours()).padStart(2,'0')}:${String(due.getMinutes()).padStart(2,'0')}`:values.time};}
   else if(template)values={...values,name:template.name,memo:template.memo};
+  else if(wish)values={...values,name:wish.name,memo:wish.memo,timing:wish.buyTiming==='date'?'scheduled':'later',date:wish.buyDate||values.date};
   else{try{await draftQueue.catch(()=>{});values={...values,...(await readDraft()||{})};if(!['now','scheduled','later'].includes(values.timing))values.timing='now';}catch{}}
   $('#form-title').textContent=task?'タスクを編集':'タスクを追加';$('#save-task').textContent=task?'保存する':'追加する';setTaskForm(values);showError('#form-error','');taskDialog.showModal();$('#task-name').focus();
 }
@@ -185,14 +199,15 @@ function parseRoutineHistory(value,existing=[]){
   const available=[...existing];return lines.map(line=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(line))throw new Error('完了日付は「年-月-日」で入力してください。');const date=new Date(`${line}T12:00:00`);if(!Number.isFinite(date.getTime())||localDateValue(date)!==line)throw new Error('有効な完了日付を入力してください。');const old=available.findIndex(timestamp=>localDateValue(new Date(timestamp))===line);return old<0?date.getTime():available.splice(old,1)[0];});
 }
 function openRoutineForm(routine=null){
-  formState={mode:routine?'edit-routine':'create-routine',item:routine,returnView:'routines'};routineForm.reset();
+  const current=view(),targetList=routine?.targetList==='shopping'||current==='shopping-routines'?'shopping':'todo';
+  formState={mode:routine?'edit-routine':'create-routine',item:routine,returnView:targetList==='shopping'?'shopping-routines':'routines',targetList};routineForm.reset();
   routineForm.elements.name.value=routine?.name||'';routineForm.elements.frequencyDays.value=routine?.frequencyDays||1;
   routineForm.elements.memo.value=routine?.memo||'';routineForm.elements.history.value=(routine?.history||[]).map(value=>localDateValue(new Date(value))).join('\n');
   $('#routine-form-title').textContent=routine?'ルーティーンを編集':'ルーティーンを追加';$('#save-routine').textContent=routine?'保存する':'追加する';showError('#routine-error','');routineDialog.showModal();routineForm.elements.name.focus();
 }
 routineForm.addEventListener('submit',async event=>{
   event.preventDefault();if(saving||!routineForm.reportValidity())return;
-  let routine;try{const values=Object.fromEntries(new FormData(routineForm));routine=createRoutine({...values,history:parseRoutineHistory(values.history,formState.item?.history)},formState.item||{});}catch(error){showError('#routine-error',error.message);return;}
+  let routine;try{const values=Object.fromEntries(new FormData(routineForm));routine=createRoutine({...values,targetList:formState.targetList,history:parseRoutineHistory(values.history,formState.item?.history)},formState.item||{});}catch(error){showError('#routine-error',error.message);return;}
   const editing=formState.mode==='edit-routine';saving=true;
   try{if(editing){await updateRoutine(routine);routines=routines.map(item=>item.id===routine.id?routine:item);}else{await addRoutine(routine);routines=[...routines,routine];}
     const generated=await materializeDueRoutines();if(generated.created.length)await refresh();else{saveSnapshot();render();}
@@ -200,10 +215,35 @@ routineForm.addEventListener('submit',async event=>{
   }catch{showError('#routine-error','保存できませんでした。');}finally{saving=false;}
 });
 
-function openActions(target){actionTarget=target;$('#action-name').textContent=target.item.name;$('#add-routine-task').hidden=target.kind!=='routine';$('#action-dialog').showModal();}
-$('#add-routine-task').addEventListener('click',async()=>{const target=actionTarget;$('#action-dialog').close();if(target?.kind!=='routine')return;try{const result=await addRoutineTaskNow(target.item.id);if(result.created.length){await refresh();channel?.postMessage('changed');notify('「やること」に追加しました');}else notify('未完了のタスクが既にあります');}catch{notify('追加できませんでした。',{error:true});}});
-$('#edit-item').addEventListener('click',()=>{const target=actionTarget;$('#action-dialog').close();if(target?.kind==='routine')openRoutineForm(target.item);else if(target?.kind==='template')openTemplateForm(target.item);else if(target)openTaskForm({task:target.item});});
-$('#delete-item').addEventListener('click',async()=>{const target=actionTarget;if(!target)return;$('#action-dialog').close();try{if(target.kind==='template'){await deleteTemplate(target.item.id);templates=templates.filter(item=>item.id!==target.item.id);}else if(target.kind==='routine'){await deleteRoutine(target.item.id);routines=routines.filter(item=>item.id!==target.item.id);}else{await deleteTask(target.item.id);tasks=tasks.filter(item=>item.id!==target.item.id);}expanded.delete(target.item.id);saveSnapshot();render();channel?.postMessage('changed');notify(target.kind==='template'?'テンプレートを削除しました':target.kind==='routine'?'ルーティーンを削除しました':'タスクを削除しました');}catch{notify('削除できませんでした。',{error:true});}});
+function updateRoutineDoneDateFields(){const scheduled=routineDoneForm.elements.timing.value==='scheduled';$('#routine-done-date-fields').hidden=!scheduled;routineDoneForm.elements.date.required=scheduled;routineDoneForm.elements.time.required=scheduled;}
+function openRoutineDoneForm(routine){
+  actionTarget={kind:'routine',item:routine};const values=defaultDraft();routineDoneForm.reset();
+  routineDoneForm.elements.name.value=routine.name;routineDoneForm.elements.memo.value=routine.memo;routineDoneForm.elements.date.value=values.date;routineDoneForm.elements.time.value=values.time;routineDoneForm.elements.completedDate.value=localDateValue(new Date());routineDoneForm.elements.timing.value='now';updateRoutineDoneDateFields();showError('#routine-done-error','');routineDoneDialog.showModal();routineDoneForm.elements.name.focus();
+}
+routineDoneForm.addEventListener('input',event=>{if(event.target.name==='timing')updateRoutineDoneDateFields();});
+routineDoneForm.addEventListener('submit',async event=>{
+  event.preventDefault();if(saving||!routineDoneForm.reportValidity())return;
+  const routine=actionTarget?.item;let task,completedAt;
+  try{const values=Object.fromEntries(new FormData(routineDoneForm));task=createTask({...values,list:routine.targetList}, {routineId:routine.id});const date=new Date(`${values.completedDate}T12:00:00`);if(!Number.isFinite(date.getTime())||localDateValue(date)!==values.completedDate)throw new Error('有効な完了日を入力してください。');completedAt=date.getTime();}catch(error){showError('#routine-done-error',error.message);return;}
+  saving=true;try{await addCompletedRoutineTask(task,completedAt);routineDoneDialog.close();await refresh();channel?.postMessage('changed');notify('「済」に追加しました');}catch{showError('#routine-done-error','保存できませんでした。');}finally{saving=false;}
+});
+
+function updateWishDateField(){const dated=wishForm.elements.buyTiming.value==='date';$('#wish-date-field').hidden=!dated;wishForm.elements.buyDate.required=dated;}
+function openWishForm(wish=null){
+  formState={mode:wish?'edit-wish':'create-wish',item:wish,returnView:'wishes'};wishForm.reset();wishForm.elements.name.value=wish?.name||'';wishForm.elements.memo.value=wish?.memo||'';wishForm.elements.buyTiming.value=wish?.buyTiming||'date';wishForm.elements.buyDate.value=wish?.buyDate||localDateValue(new Date());updateWishDateField();$('#wish-form-title').textContent=wish?'ほしいものを編集':'ほしいものを追加';$('#save-wish').textContent=wish?'保存する':'追加する';showError('#wish-error','');wishDialog.showModal();wishForm.elements.name.focus();
+}
+wishForm.addEventListener('input',event=>{if(event.target.name==='buyTiming')updateWishDateField();});
+wishForm.addEventListener('submit',async event=>{
+  event.preventDefault();if(saving||!wishForm.reportValidity())return;let wish;
+  try{wish=createWish(Object.fromEntries(new FormData(wishForm)),formState.item||{});}catch(error){showError('#wish-error',error.message);return;}
+  const editing=formState.mode==='edit-wish';saving=true;try{if(editing){await updateWish(wish);wishes=wishes.map(item=>item.id===wish.id?wish:item);}else{await addWish(wish);wishes=[...wishes,wish];}saveSnapshot();wishDialog.close();render();channel?.postMessage('changed');notify(editing?'ほしいものを更新しました':'ほしいものを追加しました');}catch{showError('#wish-error','保存できませんでした。');}finally{saving=false;}
+});
+
+function openActions(target){actionTarget=target;$('#action-name').textContent=target.item.name;const routine=target.kind==='routine';$('#add-routine-task').hidden=!routine;$('#add-routine-done').hidden=!routine;if(routine)$('#add-routine-task').textContent=target.item.targetList==='shopping'?'買い物に追加':'Todoに追加';$('#action-dialog').showModal();}
+$('#add-routine-task').addEventListener('click',async()=>{const target=actionTarget;$('#action-dialog').close();if(target?.kind!=='routine')return;try{const result=await addRoutineTaskNow(target.item.id);if(result.created.length){await refresh();channel?.postMessage('changed');notify(target.item.targetList==='shopping'?'「買い物」に追加しました':'「やること」に追加しました');}else notify('未完了のタスクが既にあります');}catch{notify('追加できませんでした。',{error:true});}});
+$('#add-routine-done').addEventListener('click',()=>{const target=actionTarget;$('#action-dialog').close();if(target?.kind==='routine')openRoutineDoneForm(target.item);});
+$('#edit-item').addEventListener('click',()=>{const target=actionTarget;$('#action-dialog').close();if(target?.kind==='routine')openRoutineForm(target.item);else if(target?.kind==='template')openTemplateForm(target.item);else if(target?.kind==='wish')openWishForm(target.item);else if(target)openTaskForm({task:target.item});});
+$('#delete-item').addEventListener('click',async()=>{const target=actionTarget;if(!target)return;$('#action-dialog').close();try{if(target.kind==='template'){await deleteTemplate(target.item.id);templates=templates.filter(item=>item.id!==target.item.id);}else if(target.kind==='routine'){await deleteRoutine(target.item.id);routines=routines.filter(item=>item.id!==target.item.id);}else if(target.kind==='wish'){await deleteWish(target.item.id);wishes=wishes.filter(item=>item.id!==target.item.id);}else{await deleteTask(target.item.id);tasks=tasks.filter(item=>item.id!==target.item.id);}expanded.delete(target.item.id);saveSnapshot();render();channel?.postMessage('changed');notify(target.kind==='template'?'テンプレートを削除しました':target.kind==='routine'?'ルーティーンを削除しました':target.kind==='wish'?'ほしいものを削除しました':'タスクを削除しました');}catch{notify('削除できませんでした。',{error:true});}});
 
 async function complete(id,completed){
   if(!ready||pending.has(id))return;const original=tasks.find(task=>task.id===id);if(!original)return;pending.add(id);
@@ -221,36 +261,39 @@ async function complete(id,completed){
 
 function csvCell(value){const text=value==null?'':String(value);return /[",\r\n]/.test(text)?`"${text.replaceAll('"','""')}"`:text;}
 function exportCsv(){
-  const rows=[['record_type','id','name','memo','timing','due_at','list','created_at','completed_at','routine_id','frequency_days','history','last_completed_at']];
-  for(const task of tasks)rows.push(['task',task.id,task.name,task.memo,task.timing,task.dueAt??'',task.list,task.createdAt,task.completedAt??'',task.routineId||'','','','']);
-  for(const template of templates)rows.push(['template',template.id,template.name,template.memo,'','','',template.createdAt,'','','','','']);
-  for(const routine of routines)rows.push(['routine',routine.id,routine.name,routine.memo,'','','',routine.createdAt,'','',routine.frequencyDays,routine.history.join(';'),routine.lastCompletedAt??'']);
+  const rows=[['record_type','id','name','memo','timing','due_at','list','created_at','completed_at','routine_id','frequency_days','history','last_completed_at','routine_target','buy_timing','buy_date']];
+  for(const task of tasks)rows.push(['task',task.id,task.name,task.memo,task.timing,task.dueAt??'',task.list,task.createdAt,task.completedAt??'',task.routineId||'','','','','','','']);
+  for(const template of templates)rows.push(['template',template.id,template.name,template.memo,'','','',template.createdAt,'','','','','','','','']);
+  for(const routine of routines)rows.push(['routine',routine.id,routine.name,routine.memo,'','','',routine.createdAt,'','',routine.frequencyDays,routine.history.join(';'),routine.lastCompletedAt??'',routine.targetList,'','']);
+  for(const wish of wishes)rows.push(['wish',wish.id,wish.name,wish.memo,'','','',wish.createdAt,'','','','','','',wish.buyTiming,wish.buyDate||'']);
   const blob=new Blob(['\ufeff'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`todo-${localDateValue(new Date())}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('CSVをエクスポートしました');
 }
 function parseCsv(text){let rows=[],row=[],cell='',quoted=false;for(let i=0;i<text.length;i++){const char=text[i];if(quoted){if(char==='"'&&text[i+1]==='"'){cell+='"';i++;}else if(char==='"')quoted=false;else cell+=char;}else if(char==='"')quoted=true;else if(char===','){row.push(cell);cell='';}else if(char==='\n'){row.push(cell.replace(/\r$/,''));rows.push(row);row=[];cell='';}else cell+=char;}row.push(cell.replace(/\r$/,''));if(row.some(Boolean))rows.push(row);return rows;}
 function importedData(text){
-  const rows=parseCsv(text.replace(/^\ufeff/,'')),header=rows.shift();if(!header||header[0]!=='record_type')throw new Error('このアプリから出力したCSVを選んでください。');const index=Object.fromEntries(header.map((name,i)=>[name,i])),result={tasks:[],templates:[],routines:[]},routineIds=new Map();
+  const rows=parseCsv(text.replace(/^\ufeff/,'')),header=rows.shift();if(!header||header[0]!=='record_type')throw new Error('このアプリから出力したCSVを選んでください。');const index=Object.fromEntries(header.map((name,i)=>[name,i])),result={tasks:[],templates:[],routines:[],wishes:[]},routineIds=new Map();
   const get=(row,name)=>row[index[name]]??'';
   for(const row of rows)if(get(row,'record_type')==='routine'){
     const oldId=get(row,'id'),existing={id:crypto.randomUUID(),createdAt:Number(get(row,'created_at'))||Date.now()};
     const history=get(row,'history').split(';').filter(Boolean).map(Number);
     if(history.some(value=>!Number.isFinite(value)))throw new Error('ルーティーンの完了履歴が正しくありません。');
-    const routine=createRoutine({name:get(row,'name'),memo:get(row,'memo'),frequencyDays:get(row,'frequency_days'),history},existing);
+    const routine=createRoutine({name:get(row,'name'),memo:get(row,'memo'),frequencyDays:get(row,'frequency_days'),history,targetList:get(row,'routine_target')},existing);
     result.routines.push(routine);if(oldId)routineIds.set(oldId,routine.id);
   }
   for(const row of rows){const type=get(row,'record_type'),linkedId=routineIds.get(get(row,'routine_id')),existing={id:crypto.randomUUID(),createdAt:Number(get(row,'created_at'))||Date.now(),...(linkedId?{routineId:linkedId}:{})};
     if(type==='template')result.templates.push(createTemplate({name:get(row,'name'),memo:get(row,'memo')},existing));
+    else if(type==='wish')result.wishes.push(createWish({name:get(row,'name'),memo:get(row,'memo'),buyTiming:get(row,'buy_timing'),buyDate:get(row,'buy_date')},existing));
     else if(type==='task'){const timing=get(row,'timing'),due=Number(get(row,'due_at')),date=Number.isFinite(due)?new Date(due):null;const task=createTask({name:get(row,'name'),memo:get(row,'memo'),timing,date:date?localDateValue(date):'',time:date?`${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`:'',list:get(row,'list')},existing);task.completedAt=Number(get(row,'completed_at'))||null;result.tasks.push(task);}}
   return result;
 }
 
-$('#add-task').addEventListener('click',()=>view()==='templates'?openTemplateForm():view()==='routines'?openRoutineForm():openTaskForm());
+$('#add-task').addEventListener('click',()=>view()==='templates'?openTemplateForm():['routines','shopping-routines'].includes(view())?openRoutineForm():view()==='wishes'?openWishForm():openTaskForm());
 document.querySelectorAll('.close-task').forEach(button=>button.addEventListener('click',()=>{if(!saving)taskDialog.close();}));document.querySelectorAll('.close-template').forEach(button=>button.addEventListener('click',()=>{if(!saving)templateDialog.close();}));
 document.querySelectorAll('.close-routine').forEach(button=>button.addEventListener('click',()=>{if(!saving)routineDialog.close();}));
+document.querySelectorAll('.close-routine-done').forEach(button=>button.addEventListener('click',()=>{if(!saving)routineDoneDialog.close();}));document.querySelectorAll('.close-wish').forEach(button=>button.addEventListener('click',()=>{if(!saving)wishDialog.close();}));
 $('#close-action').addEventListener('click',()=>$('#action-dialog').close());$('#app-menu').addEventListener('click',()=>$('#menu-dialog').showModal());$('#close-menu').addEventListener('click',()=>$('#menu-dialog').close());
-$('#open-templates').addEventListener('click',()=>{$('#menu-dialog').close();location.hash='templates';});$('#open-routines').addEventListener('click',()=>{$('#menu-dialog').close();location.hash='routines';});$('#export-csv').addEventListener('click',()=>{exportCsv();$('#menu-dialog').close();});$('#import-csv').addEventListener('click',()=>$('#csv-file').click());
-document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{taskFilter=button.dataset.filter;render();}));
-$('#csv-file').addEventListener('change',async event=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;try{const records=importedData(await file.text());await importRecords(records);await refresh();$('#menu-dialog').close();channel?.postMessage('changed');notify(`${records.tasks.length+records.templates.length+records.routines.length}件をインポートしました`);}catch(error){notify(error.message||'インポートできませんでした。',{error:true});}});
+$('#open-templates').addEventListener('click',()=>{$('#menu-dialog').close();location.hash='templates';});$('#open-routines').addEventListener('click',()=>{$('#menu-dialog').close();location.hash='routines';});$('#open-shopping-routines').addEventListener('click',()=>{$('#menu-dialog').close();location.hash='shopping-routines';});$('#open-wishes').addEventListener('click',()=>{$('#menu-dialog').close();location.hash='wishes';});$('#export-csv').addEventListener('click',()=>{exportCsv();$('#menu-dialog').close();});$('#import-csv').addEventListener('click',()=>$('#csv-file').click());
+document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{const current=view();if(['todo','shopping'].includes(current))taskFilters[current]=button.dataset.filter;render();}));
+$('#csv-file').addEventListener('change',async event=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;try{const records=importedData(await file.text());await importRecords(records);await refresh();$('#menu-dialog').close();channel?.postMessage('changed');notify(`${records.tasks.length+records.templates.length+records.routines.length+records.wishes.length}件をインポートしました`);}catch(error){notify(error.message||'インポートできませんでした。',{error:true});}});
 $('#install-help').addEventListener('click',()=>{$('#menu-dialog').close();$('#help-dialog').showModal();});$('#close-help').addEventListener('click',()=>$('#help-dialog').close());$('#retry-storage').addEventListener('click',()=>location.reload());
 window.addEventListener('hashchange',render);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ready)refresh().catch(()=>notify('データを読み込めませんでした。',{error:true}));});if(channel)channel.onmessage=()=>{if(ready)refresh().catch(()=>{});};setInterval(()=>{if(ready&&document.visibilityState==='visible')refresh().catch(()=>{});},60000);
 function updateConnection(){$('#connection-status').textContent=!navigator.onLine?'オフライン・端末に保存します':offlineReady?'オフラインでも使用できます':'オフラインの準備をしています';}
@@ -258,13 +301,13 @@ window.addEventListener('online',updateConnection);window.addEventListener('offl
 async function prepareOffline(){if(!('serviceWorker'in navigator))return;try{await navigator.serviceWorker.register('./sw.js',{scope:'./'});await navigator.serviceWorker.ready;offlineReady=true;$('#offline-readiness').textContent='オフラインの準備ができました。';updateConnection();}catch{$('#offline-readiness').textContent='オフラインの準備に失敗しました。オンラインで再読み込みしてください。';}}
 function registerTools(){const context=document.modelContext;if(!context?.registerTool)return;const definitions=[{name:'list_tasks',title:'タスク一覧を読む',description:'端末に保存されたタスクを読みます。',inputSchema:{type:'object',properties:{completed:{type:'boolean'},list:{type:'string',enum:['todo','shopping']}},additionalProperties:false},annotations:{readOnlyHint:true},execute:async(input={})=>{await refresh();const listName=input.list||'todo';return orderTasks(tasks,input.completed??false,listName,displayOrder[listName]);}},{name:'create_task',title:'タスクを追加',description:'端末に新しいタスクを保存します。',inputSchema:{type:'object',properties:{name:{type:'string'},memo:{type:'string'},timing:{type:'string',enum:['now','scheduled','later']},date:{type:'string'},time:{type:'string'},list:{type:'string',enum:['todo','shopping']}},required:['name','timing'],additionalProperties:false},annotations:{readOnlyHint:false},execute:async input=>{const task=createTask(input),nextOrder=displayOrderWithNewTask(task);await addTask(task,false,nextOrder);tasks.push(task);displayOrder=nextOrder;saveSnapshot();render();return task;}}];for(const tool of definitions){try{Promise.resolve(context.registerTool(tool)).catch(()=>{});}catch{}}}
 const startupSnapshot=loadSnapshot();
-if(startupSnapshot){tasks=startupSnapshot.tasks.map(normalizeTask);templates=startupSnapshot.templates;routines=startupSnapshot.routines||[];displayOrder=normalizeDisplayOrder(startupSnapshot.displayOrder);ready=true;}
+if(startupSnapshot){tasks=startupSnapshot.tasks.map(normalizeTask);templates=startupSnapshot.templates;routines=(startupSnapshot.routines||[]).map(normalizeRoutine);wishes=startupSnapshot.wishes||[];displayOrder=normalizeDisplayOrder(startupSnapshot.displayOrder);ready=true;}
 render();updateConnection();
 async function initializeStoredData(){
   try{
-    await openDatabase();const [storedTasks,storedTemplates,storedRoutines]=await Promise.all([readTasks(),readTemplates(),readRoutines()]);
-    if(!storedTasks.length&&!storedTemplates.length&&!storedRoutines.length&&startupSnapshot&&(startupSnapshot.tasks.length||startupSnapshot.templates.length||startupSnapshot.routines?.length)){
-      await importRecords({...startupSnapshot,routines:startupSnapshot.routines||[]});await saveDisplayOrder(displayOrder);
+    await openDatabase();const [storedTasks,storedTemplates,storedRoutines,storedWishes]=await Promise.all([readTasks(),readTemplates(),readRoutines(),readWishes()]);
+    if(!storedTasks.length&&!storedTemplates.length&&!storedRoutines.length&&!storedWishes.length&&startupSnapshot&&(startupSnapshot.tasks.length||startupSnapshot.templates.length||startupSnapshot.routines?.length||startupSnapshot.wishes?.length)){
+      await importRecords({...startupSnapshot,routines:startupSnapshot.routines||[],wishes:startupSnapshot.wishes||[]});await saveDisplayOrder(displayOrder);
     }
     await refresh();ready=true;render();registerTools();
   }catch{$('#storage-error').hidden=false;if(!ready){list.innerHTML='<div class="empty-state"><p>保存領域を利用できません</p></div>';list.setAttribute('aria-busy','false');}}

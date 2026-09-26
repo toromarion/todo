@@ -6,13 +6,14 @@ let connection;
 export function openDatabase() {
   if(connection) return connection;
   connection = new Promise((resolve,reject) => {
-    const request = indexedDB.open(DB_NAME,3);
+    const request = indexedDB.open(DB_NAME,4);
     request.onupgradeneeded = () => {
       const db=request.result;
       if(!db.objectStoreNames.contains('tasks')) db.createObjectStore('tasks',{keyPath:'id'});
       if(!db.objectStoreNames.contains('meta')) db.createObjectStore('meta',{keyPath:'key'});
       if(!db.objectStoreNames.contains('templates')) db.createObjectStore('templates',{keyPath:'id'});
       if(!db.objectStoreNames.contains('routines')) db.createObjectStore('routines',{keyPath:'id'});
+      if(!db.objectStoreNames.contains('wishes')) db.createObjectStore('wishes',{keyPath:'id'});
     };
     request.onerror=()=>{connection=undefined;reject(request.error);};
     request.onblocked=()=>{connection=undefined;reject(new Error('別の画面を閉じて再試行してください。'));};
@@ -39,6 +40,7 @@ const remove = (store,id) => transaction([store],'readwrite',tx=>tx.objectStore(
 export const readTasks=()=>readAll('tasks');
 export const readTemplates=()=>readAll('templates');
 export const readRoutines=()=>readAll('routines');
+export const readWishes=()=>readAll('wishes');
 export const addTask=(task,clearSavedDraft=false,displayOrder=null)=>transaction(clearSavedDraft||displayOrder?['tasks','meta']:['tasks'],'readwrite',tx=>{tx.objectStore('tasks').add(task);if(clearSavedDraft)tx.objectStore('meta').delete('draft');if(displayOrder)tx.objectStore('meta').put({key:'display-order',value:displayOrder});});
 export const updateTask=task=>put('tasks',task);
 export const deleteTask=id=>remove('tasks',id);
@@ -48,6 +50,9 @@ export const deleteTemplate=id=>remove('templates',id);
 export const addRoutine=routine=>transaction(['routines'],'readwrite',tx=>tx.objectStore('routines').add(routine));
 export const updateRoutine=routine=>put('routines',routine);
 export const deleteRoutine=id=>remove('routines',id);
+export const addWish=wish=>transaction(['wishes'],'readwrite',tx=>tx.objectStore('wishes').add(wish));
+export const updateWish=wish=>put('wishes',wish);
+export const deleteWish=id=>remove('wishes',id);
 export function setTaskCompleted(id,completed){return transaction(['tasks','routines'],'readwrite',(tx,set)=>{
   const store=tx.objectStore('tasks'),request=store.get(id);
   request.onsuccess=()=>{
@@ -58,12 +63,16 @@ export function setTaskCompleted(id,completed){return transaction(['tasks','rout
       routineRequest.onsuccess=()=>{if(routineRequest.result)routines.put(updateRoutineHistory(routineRequest.result,completed?updated.completedAt:previous.completedAt,!completed));};}
   };
 });}
+export function addCompletedRoutineTask(task,completedAt){return transaction(['tasks','routines'],'readwrite',(tx,set)=>{
+  const request=tx.objectStore('routines').get(task.routineId);
+  request.onsuccess=()=>{if(!request.result){tx.abort();return;}const completed={...task,completedAt};tx.objectStore('tasks').add(completed);tx.objectStore('routines').put(updateRoutineHistory(request.result,completedAt));set(completed);};
+});}
 export function readDraft(){return transaction(['meta'],'readonly',(tx,set)=>{tx.objectStore('meta').get('draft').onsuccess=e=>set(e.target.result?.value);});}
 export function saveDraft(value){return transaction(['meta'],'readwrite',tx=>tx.objectStore('meta').put({key:'draft',value}));}
 export function clearDraft(){return transaction(['meta'],'readwrite',tx=>tx.objectStore('meta').delete('draft'));}
 export function readDisplayOrder(){return transaction(['meta'],'readonly',(tx,set)=>{tx.objectStore('meta').get('display-order').onsuccess=e=>set(e.target.result?.value);});}
 export function saveDisplayOrder(value){return transaction(['meta'],'readwrite',tx=>tx.objectStore('meta').put({key:'display-order',value}));}
-export function importRecords(records){const withRoutines=Array.isArray(records.routines)&&records.routines.length;return transaction(withRoutines?['tasks','templates','routines']:['tasks','templates'],'readwrite',tx=>{for(const task of records.tasks)tx.objectStore('tasks').add(task);for(const template of records.templates)tx.objectStore('templates').add(template);if(withRoutines)for(const routine of records.routines)tx.objectStore('routines').add(routine);});}
+export function importRecords(records){const withRoutines=Array.isArray(records.routines)&&records.routines.length,withWishes=Array.isArray(records.wishes)&&records.wishes.length;const stores=['tasks','templates',...(withRoutines?['routines']:[]),...(withWishes?['wishes']:[])];return transaction(stores,'readwrite',tx=>{for(const task of records.tasks)tx.objectStore('tasks').add(task);for(const template of records.templates)tx.objectStore('templates').add(template);if(withRoutines)for(const routine of records.routines)tx.objectStore('routines').add(routine);if(withWishes)for(const wish of records.wishes)tx.objectStore('wishes').add(wish);});}
 
 function createRoutineTasks(selectedId=null,now=Date.now()) {
   return transaction(['tasks','routines','meta'],'readwrite',(tx,set)=>{
@@ -77,7 +86,8 @@ function createRoutineTasks(selectedId=null,now=Date.now()) {
         const task=routineTask(routine,now);tx.objectStore('tasks').add(task);created.push(task);pending.add(routine.id);
       }
       if(created.length){const order=orderRequest.result?.value||{todo:[],shopping:[],templates:[]};
-        const next={...order,todo:[...created.map(task=>task.id),...(Array.isArray(order.todo)?order.todo:[])]};
+        const todo=created.filter(task=>task.list==='todo').map(task=>task.id),shopping=created.filter(task=>task.list==='shopping').map(task=>task.id);
+        const next={...order,todo:[...todo,...(Array.isArray(order.todo)?order.todo:[])],shopping:[...shopping,...(Array.isArray(order.shopping)?order.shopping:[])]};
         tx.objectStore('meta').put({key:'display-order',value:next});set({created,displayOrder:next});}
       else set({created:[],displayOrder:orderRequest.result?.value||null});
     };

@@ -3,5 +3,5 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "build": "node scripts/build-inline.mjs", "start": "node scripts/serve.mjs", "check": "node --check dist/app.js && node --check dist/db.js && node --check dist/task-model.js && node --check dist/routine-model.js && node --check dist/reorder.js && node --check dist/sw.js && node --check scripts/build-inline.mjs", "test": "node --test tests/*.test.mjs" }
+  "scripts": { "build": "node scripts/build-inline.mjs", "start": "node scripts/serve.mjs", "check": "node --check dist/app.js && node --check dist/db.js && node --check dist/task-model.js && node --check dist/routine-model.js && node --check dist/wish-model.js && node --check dist/reorder.js && node --check dist/sw.js && node --check scripts/build-inline.mjs", "test": "node --test tests/*.test.mjs" }
 }

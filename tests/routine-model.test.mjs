@@ -11,6 +11,8 @@ test('a routine with no completion is due immediately, then waits calendar days'
   assert.equal(isRoutineDue(completed,new Date(2026,8,24,0,0).getTime()),true);
   const task=routineTask(completed);
   assert.equal(task.routineId,routine.id);assert.equal(task.list,'todo');assert.equal(task.timing,'now');
+  const shopping=createRoutine({name:'洗剤',frequencyDays:30,targetList:'shopping',history:[]});
+  assert.equal(routineTask(shopping).list,'shopping');
 });
 
 test('only the latest ten completion dates are retained; undo recomputes the last date',()=>{
