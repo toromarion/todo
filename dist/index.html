@@ -312,6 +312,7 @@ const readTemplates=()=>readAll('templates');
 const readRoutines=()=>readAll('routines');
 const readWishes=()=>readAll('wishes');
 const addTask=(task,clearSavedDraft=false,displayOrder=null)=>transaction(clearSavedDraft||displayOrder?['tasks','meta']:['tasks'],'readwrite',tx=>{tx.objectStore('tasks').add(task);if(clearSavedDraft)tx.objectStore('meta').delete('draft');if(displayOrder)tx.objectStore('meta').put({key:'display-order',value:displayOrder});});
+const addTaskFromWish=(task,wishId,displayOrder)=>transaction(['tasks','wishes','meta'],'readwrite',tx=>{tx.objectStore('tasks').add(task);tx.objectStore('wishes').delete(wishId);tx.objectStore('meta').put({key:'display-order',value:displayOrder});});
 const updateTask=task=>put('tasks',task);
 const deleteTask=id=>remove('tasks',id);
 const addTemplate=template=>transaction(['templates'],'readwrite',tx=>tx.objectStore('templates').add(template));
@@ -681,7 +682,7 @@ taskForm.addEventListener('submit',async event=>{
   saving=true;showError('#form-error','');for(const input of taskForm.elements)input.disabled=true;
   try{
     if(mode==='edit'){await updateTask(task);tasks=tasks.map(item=>item.id===task.id?task:item);}
-    else{if(mode==='create')await draftQueue.catch(()=>{});const nextOrder=displayOrderWithNewTask(task);await addTask(task,mode==='create',nextOrder);tasks=[...tasks,task];displayOrder=nextOrder;}
+    else{if(mode==='create')await draftQueue.catch(()=>{});const nextOrder=displayOrderWithNewTask(task);if(mode==='wish'){await addTaskFromWish(task,formState.item.id,nextOrder);wishes=wishes.filter(item=>item.id!==formState.item.id);}else await addTask(task,mode==='create',nextOrder);tasks=[...tasks,task];displayOrder=nextOrder;}
     saveSnapshot();
     if(mode==='create'){setTaskForm(defaultDraft());savedAndKeptOpen=true;}
     else{taskDialog.close();taskForm.reset();location.hash=returning;}

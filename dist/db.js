@@ -42,6 +42,7 @@ export const readTemplates=()=>readAll('templates');
 export const readRoutines=()=>readAll('routines');
 export const readWishes=()=>readAll('wishes');
 export const addTask=(task,clearSavedDraft=false,displayOrder=null)=>transaction(clearSavedDraft||displayOrder?['tasks','meta']:['tasks'],'readwrite',tx=>{tx.objectStore('tasks').add(task);if(clearSavedDraft)tx.objectStore('meta').delete('draft');if(displayOrder)tx.objectStore('meta').put({key:'display-order',value:displayOrder});});
+export const addTaskFromWish=(task,wishId,displayOrder)=>transaction(['tasks','wishes','meta'],'readwrite',tx=>{tx.objectStore('tasks').add(task);tx.objectStore('wishes').delete(wishId);tx.objectStore('meta').put({key:'display-order',value:displayOrder});});
 export const updateTask=task=>put('tasks',task);
 export const deleteTask=id=>remove('tasks',id);
 export const addTemplate=template=>transaction(['templates'],'readwrite',tx=>tx.objectStore('templates').add(template));

@@ -46,3 +46,10 @@ test('a new task and its display order commit together',async()=>{
   operations.length=0;const value={todo:['new','old'],shopping:[],templates:[]};
   const saved=db.addTask({id:'new'},false,value);await tick();assert.deepEqual(current.stores,['tasks','meta']);assert.deepEqual(operations,[['add',{id:'new'}],['put',{key:'display-order',value}]]);current.oncomplete();await saved;
 });
+test('adding a wish to shopping commits the task, wish removal and display order together',async()=>{
+  operations.length=0;const value={todo:[],shopping:['task-from-wish'],templates:[]};
+  const saved=db.addTaskFromWish({id:'task-from-wish'},'wish-one',value);await tick();
+  assert.deepEqual(current.stores,['tasks','wishes','meta']);
+  assert.deepEqual(operations,[['add',{id:'task-from-wish'}],['delete','wish-one'],['put',{key:'display-order',value}]]);
+  current.oncomplete();await saved;
+});

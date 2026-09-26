@@ -1,5 +1,5 @@
 import {installReorderHandle} from './reorder.js';
-import {openDatabase,readTasks,readTemplates,readRoutines,readWishes,addTask,updateTask,deleteTask,addTemplate,updateTemplate,deleteTemplate,addRoutine,updateRoutine,deleteRoutine,addWish,updateWish,deleteWish,materializeDueRoutines,addRoutineTaskNow,addCompletedRoutineTask,setTaskCompleted,readDraft,saveDraft,readDisplayOrder,saveDisplayOrder,importRecords} from './db.js';
+import {openDatabase,readTasks,readTemplates,readRoutines,readWishes,addTask,addTaskFromWish,updateTask,deleteTask,addTemplate,updateTemplate,deleteTemplate,addRoutine,updateRoutine,deleteRoutine,addWish,updateWish,deleteWish,materializeDueRoutines,addRoutineTaskNow,addCompletedRoutineTask,setTaskCompleted,readDraft,saveDraft,readDisplayOrder,saveDisplayOrder,importRecords} from './db.js';
 import {createTask,createTemplate,normalizeTask,orderTasks,orderTemplates,insertTaskOrder,mergeVisibleOrder,localDateValue,dueLabel} from './task-model.js';
 import {createRoutine,normalizeRoutine,orderRoutines} from './routine-model.js';
 import {createWish,orderWishes} from './wish-model.js';
@@ -179,7 +179,7 @@ taskForm.addEventListener('submit',async event=>{
   saving=true;showError('#form-error','');for(const input of taskForm.elements)input.disabled=true;
   try{
     if(mode==='edit'){await updateTask(task);tasks=tasks.map(item=>item.id===task.id?task:item);}
-    else{if(mode==='create')await draftQueue.catch(()=>{});const nextOrder=displayOrderWithNewTask(task);await addTask(task,mode==='create',nextOrder);tasks=[...tasks,task];displayOrder=nextOrder;}
+    else{if(mode==='create')await draftQueue.catch(()=>{});const nextOrder=displayOrderWithNewTask(task);if(mode==='wish'){await addTaskFromWish(task,formState.item.id,nextOrder);wishes=wishes.filter(item=>item.id!==formState.item.id);}else await addTask(task,mode==='create',nextOrder);tasks=[...tasks,task];displayOrder=nextOrder;}
     saveSnapshot();
     if(mode==='create'){setTaskForm(defaultDraft());savedAndKeptOpen=true;}
     else{taskDialog.close();taskForm.reset();location.hash=returning;}

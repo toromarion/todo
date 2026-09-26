@@ -43,6 +43,6 @@ try{
   await page.screenshot({path:'.sites-runtime/wishlist-mobile.png',fullPage:true});
   assert.equal(await page.locator('.wish-row').count(),1);await page.locator('.wish-row .check-task').click();assert.equal(await page.locator('#task-form [name="timing"]:checked').getAttribute('value'),'scheduled');assert.equal(await page.locator('#task-date').inputValue(),'2026-10-03');await page.locator('#save-task').click();
   await page.waitForFunction(()=>location.hash==='#wishes');state=await page.evaluate(async()=>{const db=await import('/db.js');return {tasks:await db.readTasks(),wishes:await db.readWishes()};});
-  assert.ok(state.tasks.some(task=>task.name==='コーヒー豆'&&task.list==='shopping'&&task.dueAt));assert.equal(state.wishes.length,1);
+  assert.ok(state.tasks.some(task=>task.name==='コーヒー豆'&&task.list==='shopping'&&task.dueAt));assert.equal(state.wishes.length,0);assert.equal(await page.locator('.wish-row').count(),0);
   assert.deepEqual(errors,[]);console.log('Headings, add-to-done, shopping routines, shopping filters, and wishlist flow OK');
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
