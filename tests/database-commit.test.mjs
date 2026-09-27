@@ -28,8 +28,8 @@ test('quota/transaction failure rejects instead of reporting successful storage'
 });
 test('completion is returned only after commit and a missing record aborts',async()=>{
   readResult={id:'one',name:'タスク',completedAt:null};
-  let acknowledged=false;const saved=db.setTaskCompleted('one',true).then(value=>{acknowledged=true;return value;});
-  await tick();assert.equal(acknowledged,false);current.oncomplete();const updated=await saved;assert.ok(updated.completedAt>0);assert.equal(updated.name,'タスク');
+  let acknowledged=false;const completedAt=new Date('2026-09-20T12:00:00').getTime();const saved=db.setTaskCompleted('one',true,completedAt).then(value=>{acknowledged=true;return value;});
+  await tick();assert.equal(acknowledged,false);current.oncomplete();const updated=await saved;assert.equal(updated.completedAt,completedAt);assert.equal(updated.name,'タスク');
   readResult=undefined;await assert.rejects(db.setTaskCompleted('missing',true));
 });
 test('import only inserts records and cannot overwrite existing ids',async()=>{

@@ -58,6 +58,17 @@ try{
   await page.locator('.task-title-button').first().tap();assert.equal(await page.locator('.task-title-button').first().getAttribute('aria-expanded'),'true');
   await page.locator('.reorder-handle').first().focus();await page.keyboard.press('ArrowDown');assert.deepEqual(await ids(),[cancelOrder[1],cancelOrder[0],cancelOrder[2]]);
   console.log('Cancelled drag restores order; title tap and keyboard reorder OK');
+  for(const [taskList,completedDate] of [['todo','2026-09-20'],['shopping','2026-09-21']]){
+    await page.evaluate(taskList=>location.hash=taskList,taskList);await page.waitForTimeout(100);
+    const taskId=await page.locator('.task-row').first().getAttribute('data-id'),title=await point(page.locator('.task-title-button').first());
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[title]});await page.waitForTimeout(750);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    assert.equal(await page.locator('#complete-with-date').isVisible(),true);await page.locator('#complete-with-date').click();
+    assert.equal(await page.locator('#completion-date').inputValue(),new Date().toLocaleDateString('sv-SE'));await page.locator('#completion-date').fill(completedDate);await page.locator('#completion-form button[type="submit"]').click();
+    await page.waitForFunction(()=>!document.querySelector('#completion-dialog').open);
+    const saved=await page.evaluate(async taskId=>(await (await import('/db.js')).readTasks()).find(task=>task.id===taskId),taskId);
+    assert.equal(new Date(saved.completedAt).toLocaleDateString('sv-SE'),completedDate);
+  }
+  console.log('Todo and shopping tasks can be completed with a selected date');
   await page.screenshot({path:'.sites-runtime/reorder-handles.png',fullPage:true});
   assert.deepEqual(errors,[]);console.log('Mouse drag OK; no JavaScript errors');
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

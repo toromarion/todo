@@ -54,12 +54,12 @@ export const deleteRoutine=id=>remove('routines',id);
 export const addWish=wish=>transaction(['wishes'],'readwrite',tx=>tx.objectStore('wishes').add(wish));
 export const updateWish=wish=>put('wishes',wish);
 export const deleteWish=id=>remove('wishes',id);
-export function setTaskCompleted(id,completed){return transaction(['tasks','routines'],'readwrite',(tx,set)=>{
+export function setTaskCompleted(id,completed,completedAt=Date.now()){return transaction(['tasks','routines'],'readwrite',(tx,set)=>{
   const store=tx.objectStore('tasks'),request=store.get(id);
   request.onsuccess=()=>{
     const previous=request.result;if(!previous){tx.abort();return;}
     if(Boolean(previous.completedAt)===completed){set(previous);return;}
-    const updated={...previous,completedAt:completed?Date.now():null};store.put(updated);set(updated);
+    const updated={...previous,completedAt:completed?completedAt:null};store.put(updated);set(updated);
     if(previous.routineId){const routines=tx.objectStore('routines'),routineRequest=routines.get(previous.routineId);
       routineRequest.onsuccess=()=>{if(routineRequest.result)routines.put(updateRoutineHistory(routineRequest.result,completed?updated.completedAt:previous.completedAt,!completed));};}
   };
