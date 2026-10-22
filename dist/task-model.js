@@ -3,7 +3,7 @@ export function localDateValue(date) {
 }
 
 export function normalizeTask(task) {
-  const timing = ['now','scheduled','later'].includes(task?.timing) ? task.timing : Number.isFinite(task?.dueAt) ? 'scheduled' : 'later';
+  const timing = ['urgent','now','scheduled','later'].includes(task?.timing) ? task.timing : Number.isFinite(task?.dueAt) ? 'scheduled' : 'later';
   return {...task, timing, dueAt: timing === 'scheduled' && Number.isFinite(task?.dueAt) ? task.dueAt : null, list: task?.list === 'shopping' ? 'shopping' : 'todo'};
 }
 
@@ -17,7 +17,7 @@ function dueFromInput(input) {
 export function createTask(input, existing = {}) {
   if(!input || typeof input.name !== 'string' || !input.name.trim()) throw new Error('タスク名を入力してください。');
   if(input.name.trim().length > 200) throw new Error('タスク名は200文字以内で入力してください。');
-  if(!['now','scheduled','later'].includes(input.timing)) throw new Error('「すぐ」「期限」「あとで」のいずれか1つを選んでください。');
+  if(!['urgent','now','scheduled','later'].includes(input.timing)) throw new Error('「緊急」「すぐ」「期限」「あとで」のいずれか1つを選んでください。');
   if(input.memo !== undefined && (typeof input.memo !== 'string' || input.memo.length > 10000)) throw new Error('メモは10,000文字以内で入力してください。');
   const dueAt = input.timing === 'scheduled' ? dueFromInput(input) : null;
   return {
@@ -43,7 +43,7 @@ function applyManualOrder(items,manualOrder) {
 
 export function insertTaskOrder(currentOrder,id,timing) {
   const remaining=(Array.isArray(currentOrder)?currentOrder:[]).filter(item=>item!==id);
-  return timing==='now'?[id,...remaining]:[...remaining,id];
+  return timing==='urgent'||timing==='now'?[id,...remaining]:[...remaining,id];
 }
 
 export function mergeVisibleOrder(savedOrder,visibleOrder) {
@@ -56,10 +56,12 @@ export function orderTasks(tasks, completed = false, list = 'todo', manualOrder 
   const normalized = tasks.map(normalizeTask).filter(task => Boolean(task.completedAt) === completed && (completed || task.list === list));
   const ordered=normalized.sort((a,b) => {
     if(completed) return b.completedAt-a.completedAt || a.createdAt-b.createdAt || a.id.localeCompare(b.id);
-    const rank = {now:0,scheduled:1,later:2};
+    const rank = {urgent:-1,now:0,scheduled:1,later:2};
     return rank[a.timing]-rank[b.timing] || (a.timing === 'scheduled' ? a.dueAt-b.dueAt : a.createdAt-b.createdAt) || a.id.localeCompare(b.id);
   });
-  return completed?ordered:applyManualOrder(ordered,manualOrder);
+  if(completed)return ordered;
+  const tier = task => task.timing === 'urgent' ? 0 : task.timing === 'later' ? 2 : 1;
+  return applyManualOrder(ordered,manualOrder).sort((a,b)=>tier(a)-tier(b));
 }
 
 export function orderTemplates(templates,manualOrder=[]) { return applyManualOrder([...templates].sort((a,b) => a.createdAt-b.createdAt || a.id.localeCompare(b.id)),manualOrder); }

@@ -1,7 +1,7 @@
 import {installReorderHandle} from './reorder.js';
 import {openDatabase,readTasks,readTemplates,readRoutines,readWishes,addTask,addTaskFromWish,updateTask,deleteTask,addTemplate,updateTemplate,deleteTemplate,addRoutine,updateRoutine,deleteRoutine,addWish,updateWish,deleteWish,materializeDueRoutines,addRoutineTaskNow,addCompletedRoutineTask,setTaskCompleted,readDraft,saveDraft,readDisplayOrder,saveDisplayOrder,importRecords} from './db.js';
 import {createTask,createTemplate,normalizeTask,orderTasks,orderTemplates,insertTaskOrder,mergeVisibleOrder,localDateValue,dueLabel} from './task-model.js';
-import {createRoutine,normalizeRoutine,orderRoutines} from './routine-model.js';
+import {createRoutine,normalizeRoutine,orderRoutines,routineScheduleLabel} from './routine-model.js';
 import {createWish,orderWishes} from './wish-model.js';
 
 const $=selector=>document.querySelector(selector);
@@ -76,7 +76,7 @@ function detailLine(task,done){
   if(task.timing==='scheduled'){
     const info=dueLabel(task.dueAt),due=document.createElement('span');due.className=`due-date ${done?'':info.status}`;due.innerHTML=calendar;
     const text=document.createElement('span');text.textContent=(done?'期限 ':'')+info.text;due.append(text);meta.append(due);
-  }else{const tag=document.createElement('span');tag.className='timing-label';tag.textContent=task.timing==='now'?'すぐ':'あとで';meta.append(tag);}
+  }else{const tag=document.createElement('span');tag.className='timing-label';tag.textContent=task.timing==='urgent'?'緊急':task.timing==='now'?'すぐ':'あとで';meta.append(tag);}
   return meta;
 }
 
@@ -86,6 +86,8 @@ function renderTask(task,done,reorderKey=''){
   const row=document.createElement('article');row.className='task-row';row.dataset.id=task.id;
   if(!done&&task.timing==='scheduled'&&task.dueAt<Date.now())row.classList.add('overdue');
   if(task.routineId&&!done)row.classList.add('routine-task');
+  if(!done&&task.timing==='urgent')row.classList.add('urgent-task');
+  if(!done&&task.timing==='later')row.classList.add('later-task');
   const check=document.createElement('button');check.type='button';check.className=`check-task${done?' is-done':''}`;check.setAttribute('role','checkbox');check.setAttribute('aria-checked',String(done));check.setAttribute('aria-label',`${task.name}を${done?'未完了に戻す':'完了にする'}`);check.disabled=pending.has(task.id);check.addEventListener('click',()=>complete(task.id,!done));
   const content=document.createElement('div'),title=document.createElement('button');title.className='task-title-button';title.type='button';title.setAttribute('aria-expanded',String(expanded.has(task.id)));
   const group=document.createElement('span');group.className='task-name-group';
@@ -117,7 +119,7 @@ function renderRoutine(routine,orderKey){
   const content=document.createElement('div'),title=document.createElement('button');title.className='task-title-button';title.type='button';title.setAttribute('aria-expanded',String(expanded.has(routine.id)));
   const name=document.createElement('span');name.className='task-name';name.textContent=routine.name;title.append(name);title.insertAdjacentHTML('beforeend',chevron);
   const details=document.createElement('div');details.id=`details-${routine.id}`;details.className='task-details';details.hidden=!expanded.has(routine.id);
-  const frequency=document.createElement('p');frequency.className='routine-meta';frequency.textContent=`${routine.frequencyDays}日ごと${routine.lastCompletedAt?` ・ 最終完了 ${shortDate(routine.lastCompletedAt)}`:''}`;details.append(frequency);
+  const frequency=document.createElement('p');frequency.className='routine-meta';frequency.textContent=`${routineScheduleLabel(routine)}${routine.lastCompletedAt?` ・ 最終完了 ${shortDate(routine.lastCompletedAt)}`:''}`;details.append(frequency);
   if(routine.memo){const memo=document.createElement('p');memo.className='task-memo';memo.textContent=routine.memo;details.append(memo);}
   if(routine.history?.length){const history=document.createElement('p');history.className='routine-history';history.textContent=`直近の完了日: ${routine.history.map(shortDate).join('、')}`;details.append(history);}
   title.setAttribute('aria-controls',details.id);setExpandedButton(title,details,routine.id);addLongPress(title,{kind:'routine',item:routine});
@@ -165,7 +167,7 @@ async function openTaskForm({task=null,template=null,wish=null,listName=null}={}
   if(task){const due=task.dueAt?new Date(task.dueAt):null;values={name:task.name,memo:task.memo,timing:task.timing,date:due?localDateValue(due):values.date,time:due?`${String(due.getHours()).padStart(2,'0')}:${String(due.getMinutes()).padStart(2,'0')}`:values.time};}
   else if(template)values={...values,name:template.name,memo:template.memo};
   else if(wish)values={...values,name:wish.name,memo:wish.memo,timing:wish.buyTiming==='date'?'scheduled':'later',date:wish.buyDate||values.date};
-  else{try{await draftQueue.catch(()=>{});values={...values,...(await readDraft()||{})};if(!['now','scheduled','later'].includes(values.timing))values.timing='now';}catch{}}
+  else{try{await draftQueue.catch(()=>{});values={...values,...(await readDraft()||{})};if(!['urgent','now','scheduled','later'].includes(values.timing))values.timing='now';}catch{}}
   $('#form-title').textContent=task?'タスクを編集':'タスクを追加';$('#save-task').textContent=task?'保存する':'追加する';setTaskForm(values);showError('#form-error','');taskDialog.showModal();$('#task-name').focus();
 }
 
@@ -202,9 +204,12 @@ function openRoutineForm(routine=null){
   const current=view(),targetList=routine?.targetList==='shopping'||current==='shopping-routines'?'shopping':'todo';
   formState={mode:routine?'edit-routine':'create-routine',item:routine,returnView:targetList==='shopping'?'shopping-routines':'routines',targetList};routineForm.reset();
   routineForm.elements.name.value=routine?.name||'';routineForm.elements.frequencyDays.value=routine?.frequencyDays||1;
+  routineForm.elements.scheduleType.value=routine?.scheduleType||'interval';routineForm.elements.weekday.value=String(routine?.weekday??new Date().getDay());routineForm.elements.monthDay.value=routine?.monthDay||new Date().getDate();updateRoutineScheduleFields();
   routineForm.elements.memo.value=routine?.memo||'';routineForm.elements.history.value=(routine?.history||[]).map(value=>localDateValue(new Date(value))).join('\n');
   $('#routine-form-title').textContent=routine?'ルーティーンを編集':'ルーティーンを追加';$('#save-routine').textContent=routine?'保存する':'追加する';showError('#routine-error','');routineDialog.showModal();routineForm.elements.name.focus();
 }
+function updateRoutineScheduleFields(){const type=routineForm.elements.scheduleType.value;for(const [field,kind] of [['frequencyDays','interval'],['weekday','weekly'],['monthDay','monthly']]){const input=routineForm.elements.namedItem(field);input.disabled=type!==kind;input.required=type===kind;$(`#routine-${kind}-fields`).hidden=type!==kind;}}
+routineForm.elements.scheduleType.addEventListener('change',updateRoutineScheduleFields);
 routineForm.addEventListener('submit',async event=>{
   event.preventDefault();if(saving||!routineForm.reportValidity())return;
   let routine;try{const values=Object.fromEntries(new FormData(routineForm));routine=createRoutine({...values,targetList:formState.targetList,history:parseRoutineHistory(values.history,formState.item?.history)},formState.item||{});}catch(error){showError('#routine-error',error.message);return;}
@@ -268,10 +273,10 @@ async function complete(id,completed){
 
 function csvCell(value){const text=value==null?'':String(value);return /[",\r\n]/.test(text)?`"${text.replaceAll('"','""')}"`:text;}
 function exportCsv(){
-  const rows=[['record_type','id','name','memo','timing','due_at','list','created_at','completed_at','routine_id','frequency_days','history','last_completed_at','routine_target','buy_timing','buy_date']];
+  const rows=[['record_type','id','name','memo','timing','due_at','list','created_at','completed_at','routine_id','frequency_days','history','last_completed_at','routine_target','buy_timing','buy_date','schedule_type','weekday','month_day']];
   for(const task of tasks)rows.push(['task',task.id,task.name,task.memo,task.timing,task.dueAt??'',task.list,task.createdAt,task.completedAt??'',task.routineId||'','','','','','','']);
   for(const template of templates)rows.push(['template',template.id,template.name,template.memo,'','','',template.createdAt,'','','','','','','','']);
-  for(const routine of routines)rows.push(['routine',routine.id,routine.name,routine.memo,'','','',routine.createdAt,'','',routine.frequencyDays,routine.history.join(';'),routine.lastCompletedAt??'',routine.targetList,'','']);
+  for(const routine of routines)rows.push(['routine',routine.id,routine.name,routine.memo,'','','',routine.createdAt,'','',routine.frequencyDays,routine.history.join(';'),routine.lastCompletedAt??'',routine.targetList,'','',routine.scheduleType||'interval',routine.weekday??'',routine.monthDay??'']);
   for(const wish of wishes)rows.push(['wish',wish.id,wish.name,wish.memo,'','','',wish.createdAt,'','','','','','',wish.buyTiming,wish.buyDate||'']);
   const blob=new Blob(['\ufeff'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`todo-${localDateValue(new Date())}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('CSVをエクスポートしました');
 }
@@ -283,7 +288,7 @@ function importedData(text){
     const oldId=get(row,'id'),existing={id:crypto.randomUUID(),createdAt:Number(get(row,'created_at'))||Date.now()};
     const history=get(row,'history').split(';').filter(Boolean).map(Number);
     if(history.some(value=>!Number.isFinite(value)))throw new Error('ルーティーンの完了履歴が正しくありません。');
-    const routine=createRoutine({name:get(row,'name'),memo:get(row,'memo'),frequencyDays:get(row,'frequency_days'),history,targetList:get(row,'routine_target')},existing);
+    const routine=createRoutine({name:get(row,'name'),memo:get(row,'memo'),frequencyDays:get(row,'frequency_days'),history,targetList:get(row,'routine_target'),scheduleType:get(row,'schedule_type')||'interval',weekday:get(row,'weekday')||'0',monthDay:get(row,'month_day')||'1'},existing);
     result.routines.push(routine);if(oldId)routineIds.set(oldId,routine.id);
   }
   for(const row of rows){const type=get(row,'record_type'),linkedId=routineIds.get(get(row,'routine_id')),existing={id:crypto.randomUUID(),createdAt:Number(get(row,'created_at'))||Date.now(),...(linkedId?{routineId:linkedId}:{})};
@@ -306,7 +311,7 @@ window.addEventListener('hashchange',render);document.addEventListener('visibili
 function updateConnection(){$('#connection-status').textContent=!navigator.onLine?'オフライン・端末に保存します':offlineReady?'オフラインでも使用できます':'オフラインの準備をしています';}
 window.addEventListener('online',updateConnection);window.addEventListener('offline',updateConnection);
 async function prepareOffline(){if(!('serviceWorker'in navigator))return;try{await navigator.serviceWorker.register('./sw.js',{scope:'./'});await navigator.serviceWorker.ready;offlineReady=true;$('#offline-readiness').textContent='オフラインの準備ができました。';updateConnection();}catch{$('#offline-readiness').textContent='オフラインの準備に失敗しました。オンラインで再読み込みしてください。';}}
-function registerTools(){const context=document.modelContext;if(!context?.registerTool)return;const definitions=[{name:'list_tasks',title:'タスク一覧を読む',description:'端末に保存されたタスクを読みます。',inputSchema:{type:'object',properties:{completed:{type:'boolean'},list:{type:'string',enum:['todo','shopping']}},additionalProperties:false},annotations:{readOnlyHint:true},execute:async(input={})=>{await refresh();const listName=input.list||'todo';return orderTasks(tasks,input.completed??false,listName,displayOrder[listName]);}},{name:'create_task',title:'タスクを追加',description:'端末に新しいタスクを保存します。',inputSchema:{type:'object',properties:{name:{type:'string'},memo:{type:'string'},timing:{type:'string',enum:['now','scheduled','later']},date:{type:'string'},time:{type:'string'},list:{type:'string',enum:['todo','shopping']}},required:['name','timing'],additionalProperties:false},annotations:{readOnlyHint:false},execute:async input=>{const task=createTask(input),nextOrder=displayOrderWithNewTask(task);await addTask(task,false,nextOrder);tasks.push(task);displayOrder=nextOrder;saveSnapshot();render();return task;}}];for(const tool of definitions){try{Promise.resolve(context.registerTool(tool)).catch(()=>{});}catch{}}}
+function registerTools(){const context=document.modelContext;if(!context?.registerTool)return;const definitions=[{name:'list_tasks',title:'タスク一覧を読む',description:'端末に保存されたタスクを読みます。',inputSchema:{type:'object',properties:{completed:{type:'boolean'},list:{type:'string',enum:['todo','shopping']}},additionalProperties:false},annotations:{readOnlyHint:true},execute:async(input={})=>{await refresh();const listName=input.list||'todo';return orderTasks(tasks,input.completed??false,listName,displayOrder[listName]);}},{name:'create_task',title:'タスクを追加',description:'端末に新しいタスクを保存します。',inputSchema:{type:'object',properties:{name:{type:'string'},memo:{type:'string'},timing:{type:'string',enum:['urgent','now','scheduled','later']},date:{type:'string'},time:{type:'string'},list:{type:'string',enum:['todo','shopping']}},required:['name','timing'],additionalProperties:false},annotations:{readOnlyHint:false},execute:async input=>{const task=createTask(input),nextOrder=displayOrderWithNewTask(task);await addTask(task,false,nextOrder);tasks.push(task);displayOrder=nextOrder;saveSnapshot();render();return task;}}];for(const tool of definitions){try{Promise.resolve(context.registerTool(tool)).catch(()=>{});}catch{}}}
 const startupSnapshot=loadSnapshot();
 if(startupSnapshot){tasks=startupSnapshot.tasks.map(normalizeTask);templates=startupSnapshot.templates;routines=(startupSnapshot.routines||[]).map(normalizeRoutine);wishes=startupSnapshot.wishes||[];displayOrder=normalizeDisplayOrder(startupSnapshot.displayOrder);ready=true;}
 render();updateConnection();

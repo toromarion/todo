@@ -23,7 +23,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
-button, input, textarea { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
 button, a { touch-action: manipulation; }
 button { cursor: pointer; }
@@ -62,6 +62,12 @@ main { width: min(100% - 210px, 1140px); margin-left: 210px; padding: 28px clamp
 .task-row.overdue { background: #fff3f0; }
 .task-row.routine-task { background: #eaf4ef; box-shadow: inset 4px 0 0 #66a584; }
 .task-row.routine-row { background: #f4f9f6; }
+.task-row.urgent-task { background: #ffe0da; color: #842e24; box-shadow: inset 4px 0 0 #c84b39; }
+.task-row.urgent-task .timing-label { color: #a33225; }
+.task-row.later-task { background: #f0f1f2; color: #71777c; }
+.task-row.later-task .timing-label, .task-row.later-task .reorder-handle { color: #7c8388; }
+.task-row.later-task.routine-task { box-shadow: inset 4px 0 0 #a5b5ad; }
+.task-row.later-task .routine-last-badge { background: #e1e6e3; color: #67786f; }
 .task-row.completing { pointer-events: none; background: #b9dc7e; box-shadow: inset 5px 0 0 #638c38; animation: complete-away .6s ease forwards; }
 .task-row.completing > * { animation: complete-content-away .6s ease forwards; }
 @keyframes complete-away { 0%,25% { transform: translateX(0); } 100% { transform: translateX(12px); } }
@@ -114,7 +120,7 @@ dialog::backdrop { background: #132c2c66; backdrop-filter: blur(3px); }
 .dialog-heading h2 { font-size: 22px; margin: 0; }
 .icon-button { border: 0; border-radius: 50%; background: #f2f5f3; color: #6b7c72; min-width: 40px; min-height: 40px; font-size: 27px; line-height: 1; }
 form > label, legend { font-size: 14px; font-weight: 600; display: block; margin-bottom: 10px; }
-input, textarea { width: 100%; border: 1px solid #dbe3de; border-radius: 9px; background: #fff; color: #253737; font-size: 16px; padding: 13px 14px; min-height: 50px; line-height: 1.5; min-width: 0; }
+input, select, textarea { width: 100%; border: 1px solid #dbe3de; border-radius: 9px; background: #fff; color: #253737; font-size: 16px; padding: 13px 14px; min-height: 50px; line-height: 1.5; min-width: 0; }
 textarea { resize: vertical; }
 fieldset { border: 0; padding: 0; margin: 26px 0; min-width: 0; }
 legend { padding: 0; }
@@ -122,6 +128,9 @@ legend { padding: 0; }
 .date-fields > div { min-width: 0; }
 .field-caption { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 .timing-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.timing-options:has(input[name="timing"]) { grid-template-columns: repeat(4, 1fr); }
+.routine-schedule-fields { margin: 16px 0 24px; }
+.schedule-note { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
 .timing-options label { position: relative; }
 .timing-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .timing-options span { min-height: 48px; border: 1px solid #dbe3de; border-radius: 9px; display: grid; place-items: center; color: #607366; font-weight: 600; }
@@ -199,12 +208,17 @@ function routineHistory(values) {
 function createRoutine(input, existing = {}) {
   if (!input || typeof input.name !== 'string' || !input.name.trim()) throw new Error('タスク名を入力してください。');
   if (input.name.trim().length > 200) throw new Error('タスク名は200文字以内で入力してください。');
-  const frequencyDays = Number(input.frequencyDays);
-  if (!Number.isSafeInteger(frequencyDays) || frequencyDays < 1 || frequencyDays > 3650) throw new Error('頻度は1～3650日で入力してください。');
+  const scheduleType = input.scheduleType || 'interval';
+  if (!['interval','weekly','monthly'].includes(scheduleType)) throw new Error('繰り返し方を選んでください。');
+  const frequencyDays = Number(input.frequencyDays ?? existing.frequencyDays ?? 1);
+  const weekday = Number(input.weekday ?? existing.weekday ?? 0), monthDay = Number(input.monthDay ?? existing.monthDay ?? 1);
+  if (scheduleType === 'interval' && (!Number.isSafeInteger(frequencyDays) || frequencyDays < 1 || frequencyDays > 3650)) throw new Error('頻度は1～3650日で入力してください。');
+  if (scheduleType === 'weekly' && (!Number.isInteger(weekday) || weekday < 0 || weekday > 6)) throw new Error('曜日を選んでください。');
+  if (scheduleType === 'monthly' && (!Number.isInteger(monthDay) || monthDay < 1 || monthDay > 31)) throw new Error('毎月の日付は1～31日で入力してください。');
   if (input.memo !== undefined && (typeof input.memo !== 'string' || input.memo.length > 10000)) throw new Error('メモは10,000文字以内で入力してください。');
   const history = routineHistory(input.history ?? existing.history);
   return {
-    id: existing.id || crypto.randomUUID(), name: input.name.trim(), frequencyDays,
+    id: existing.id || crypto.randomUUID(), name: input.name.trim(), frequencyDays, scheduleType, weekday, monthDay,
     memo: input.memo || '', history, lastCompletedAt: history.at(-1) ?? null,
     targetList: input.targetList === 'shopping' ? 'shopping' : input.targetList === 'todo' ? 'todo' : existing.targetList === 'shopping' ? 'shopping' : 'todo',
     createdAt: Number.isFinite(existing.createdAt) ? existing.createdAt : Date.now()
@@ -216,12 +230,34 @@ function normalizeRoutine(routine) {
 }
 
 function isRoutineDue(routine, now = Date.now()) {
+  if (routine?.scheduleType === 'weekly' || routine?.scheduleType === 'monthly') {
+    const today = new Date(now), start = new Date(routine.createdAt);
+    const createdDay = new Date(start.getFullYear(),start.getMonth(),start.getDate()).getTime();
+    let due;
+    if (routine.scheduleType === 'weekly') {
+      if (!Number.isInteger(routine.weekday) || routine.weekday < 0 || routine.weekday > 6) return false;
+      due = new Date(today.getFullYear(),today.getMonth(),today.getDate());
+      due.setDate(due.getDate() - (due.getDay()-routine.weekday+7)%7);
+    } else {
+      if (!Number.isInteger(routine.monthDay) || routine.monthDay < 1 || routine.monthDay > 31) return false;
+      const inMonth = (year,month) => new Date(year,month,Math.min(routine.monthDay,new Date(year,month+1,0).getDate()));
+      due = inMonth(today.getFullYear(),today.getMonth());
+      if (due.getTime() > now) due = inMonth(today.getFullYear(),today.getMonth()-1);
+    }
+    return due.getTime() >= createdDay && (!Number.isFinite(routine.lastCompletedAt) || routine.lastCompletedAt < due.getTime());
+  }
   if (!Number.isSafeInteger(routine?.frequencyDays) || routine.frequencyDays < 1) return false;
   if (!Number.isFinite(routine.lastCompletedAt)) return true;
   const last = new Date(routine.lastCompletedAt);
   const due = new Date(last.getFullYear(), last.getMonth(), last.getDate());
   due.setDate(due.getDate() + routine.frequencyDays);
   return now >= due.getTime();
+}
+
+function routineScheduleLabel(routine) {
+  if (routine.scheduleType === 'weekly') return `毎週${'日月火水木金土'[routine.weekday]}曜日`;
+  if (routine.scheduleType === 'monthly') return `毎月${routine.monthDay}日`;
+  return `${routine.frequencyDays}日ごと`;
 }
 
 function routineTask(routine, now = Date.now()) {
@@ -375,7 +411,7 @@ function localDateValue(date) {
 }
 
 function normalizeTask(task) {
-  const timing = ['now','scheduled','later'].includes(task?.timing) ? task.timing : Number.isFinite(task?.dueAt) ? 'scheduled' : 'later';
+  const timing = ['urgent','now','scheduled','later'].includes(task?.timing) ? task.timing : Number.isFinite(task?.dueAt) ? 'scheduled' : 'later';
   return {...task, timing, dueAt: timing === 'scheduled' && Number.isFinite(task?.dueAt) ? task.dueAt : null, list: task?.list === 'shopping' ? 'shopping' : 'todo'};
 }
 
@@ -389,7 +425,7 @@ function dueFromInput(input) {
 function createTask(input, existing = {}) {
   if(!input || typeof input.name !== 'string' || !input.name.trim()) throw new Error('タスク名を入力してください。');
   if(input.name.trim().length > 200) throw new Error('タスク名は200文字以内で入力してください。');
-  if(!['now','scheduled','later'].includes(input.timing)) throw new Error('「すぐ」「期限」「あとで」のいずれか1つを選んでください。');
+  if(!['urgent','now','scheduled','later'].includes(input.timing)) throw new Error('「緊急」「すぐ」「期限」「あとで」のいずれか1つを選んでください。');
   if(input.memo !== undefined && (typeof input.memo !== 'string' || input.memo.length > 10000)) throw new Error('メモは10,000文字以内で入力してください。');
   const dueAt = input.timing === 'scheduled' ? dueFromInput(input) : null;
   return {
@@ -415,7 +451,7 @@ function applyManualOrder(items,manualOrder) {
 
 function insertTaskOrder(currentOrder,id,timing) {
   const remaining=(Array.isArray(currentOrder)?currentOrder:[]).filter(item=>item!==id);
-  return timing==='now'?[id,...remaining]:[...remaining,id];
+  return timing==='urgent'||timing==='now'?[id,...remaining]:[...remaining,id];
 }
 
 function mergeVisibleOrder(savedOrder,visibleOrder) {
@@ -428,10 +464,12 @@ function orderTasks(tasks, completed = false, list = 'todo', manualOrder = []) {
   const normalized = tasks.map(normalizeTask).filter(task => Boolean(task.completedAt) === completed && (completed || task.list === list));
   const ordered=normalized.sort((a,b) => {
     if(completed) return b.completedAt-a.completedAt || a.createdAt-b.createdAt || a.id.localeCompare(b.id);
-    const rank = {now:0,scheduled:1,later:2};
+    const rank = {urgent:-1,now:0,scheduled:1,later:2};
     return rank[a.timing]-rank[b.timing] || (a.timing === 'scheduled' ? a.dueAt-b.dueAt : a.createdAt-b.createdAt) || a.id.localeCompare(b.id);
   });
-  return completed?ordered:applyManualOrder(ordered,manualOrder);
+  if(completed)return ordered;
+  const tier = task => task.timing === 'urgent' ? 0 : task.timing === 'later' ? 2 : 1;
+  return applyManualOrder(ordered,manualOrder).sort((a,b)=>tier(a)-tier(b));
 }
 
 function orderTemplates(templates,manualOrder=[]) { return applyManualOrder([...templates].sort((a,b) => a.createdAt-b.createdAt || a.id.localeCompare(b.id)),manualOrder); }
@@ -579,7 +617,7 @@ function detailLine(task,done){
   if(task.timing==='scheduled'){
     const info=dueLabel(task.dueAt),due=document.createElement('span');due.className=`due-date ${done?'':info.status}`;due.innerHTML=calendar;
     const text=document.createElement('span');text.textContent=(done?'期限 ':'')+info.text;due.append(text);meta.append(due);
-  }else{const tag=document.createElement('span');tag.className='timing-label';tag.textContent=task.timing==='now'?'すぐ':'あとで';meta.append(tag);}
+  }else{const tag=document.createElement('span');tag.className='timing-label';tag.textContent=task.timing==='urgent'?'緊急':task.timing==='now'?'すぐ':'あとで';meta.append(tag);}
   return meta;
 }
 
@@ -589,6 +627,8 @@ function renderTask(task,done,reorderKey=''){
   const row=document.createElement('article');row.className='task-row';row.dataset.id=task.id;
   if(!done&&task.timing==='scheduled'&&task.dueAt<Date.now())row.classList.add('overdue');
   if(task.routineId&&!done)row.classList.add('routine-task');
+  if(!done&&task.timing==='urgent')row.classList.add('urgent-task');
+  if(!done&&task.timing==='later')row.classList.add('later-task');
   const check=document.createElement('button');check.type='button';check.className=`check-task${done?' is-done':''}`;check.setAttribute('role','checkbox');check.setAttribute('aria-checked',String(done));check.setAttribute('aria-label',`${task.name}を${done?'未完了に戻す':'完了にする'}`);check.disabled=pending.has(task.id);check.addEventListener('click',()=>complete(task.id,!done));
   const content=document.createElement('div'),title=document.createElement('button');title.className='task-title-button';title.type='button';title.setAttribute('aria-expanded',String(expanded.has(task.id)));
   const group=document.createElement('span');group.className='task-name-group';
@@ -620,7 +660,7 @@ function renderRoutine(routine,orderKey){
   const content=document.createElement('div'),title=document.createElement('button');title.className='task-title-button';title.type='button';title.setAttribute('aria-expanded',String(expanded.has(routine.id)));
   const name=document.createElement('span');name.className='task-name';name.textContent=routine.name;title.append(name);title.insertAdjacentHTML('beforeend',chevron);
   const details=document.createElement('div');details.id=`details-${routine.id}`;details.className='task-details';details.hidden=!expanded.has(routine.id);
-  const frequency=document.createElement('p');frequency.className='routine-meta';frequency.textContent=`${routine.frequencyDays}日ごと${routine.lastCompletedAt?` ・ 最終完了 ${shortDate(routine.lastCompletedAt)}`:''}`;details.append(frequency);
+  const frequency=document.createElement('p');frequency.className='routine-meta';frequency.textContent=`${routineScheduleLabel(routine)}${routine.lastCompletedAt?` ・ 最終完了 ${shortDate(routine.lastCompletedAt)}`:''}`;details.append(frequency);
   if(routine.memo){const memo=document.createElement('p');memo.className='task-memo';memo.textContent=routine.memo;details.append(memo);}
   if(routine.history?.length){const history=document.createElement('p');history.className='routine-history';history.textContent=`直近の完了日: ${routine.history.map(shortDate).join('、')}`;details.append(history);}
   title.setAttribute('aria-controls',details.id);setExpandedButton(title,details,routine.id);addLongPress(title,{kind:'routine',item:routine});
@@ -668,7 +708,7 @@ async function openTaskForm({task=null,template=null,wish=null,listName=null}={}
   if(task){const due=task.dueAt?new Date(task.dueAt):null;values={name:task.name,memo:task.memo,timing:task.timing,date:due?localDateValue(due):values.date,time:due?`${String(due.getHours()).padStart(2,'0')}:${String(due.getMinutes()).padStart(2,'0')}`:values.time};}
   else if(template)values={...values,name:template.name,memo:template.memo};
   else if(wish)values={...values,name:wish.name,memo:wish.memo,timing:wish.buyTiming==='date'?'scheduled':'later',date:wish.buyDate||values.date};
-  else{try{await draftQueue.catch(()=>{});values={...values,...(await readDraft()||{})};if(!['now','scheduled','later'].includes(values.timing))values.timing='now';}catch{}}
+  else{try{await draftQueue.catch(()=>{});values={...values,...(await readDraft()||{})};if(!['urgent','now','scheduled','later'].includes(values.timing))values.timing='now';}catch{}}
   $('#form-title').textContent=task?'タスクを編集':'タスクを追加';$('#save-task').textContent=task?'保存する':'追加する';setTaskForm(values);showError('#form-error','');taskDialog.showModal();$('#task-name').focus();
 }
 
@@ -705,9 +745,12 @@ function openRoutineForm(routine=null){
   const current=view(),targetList=routine?.targetList==='shopping'||current==='shopping-routines'?'shopping':'todo';
   formState={mode:routine?'edit-routine':'create-routine',item:routine,returnView:targetList==='shopping'?'shopping-routines':'routines',targetList};routineForm.reset();
   routineForm.elements.name.value=routine?.name||'';routineForm.elements.frequencyDays.value=routine?.frequencyDays||1;
+  routineForm.elements.scheduleType.value=routine?.scheduleType||'interval';routineForm.elements.weekday.value=String(routine?.weekday??new Date().getDay());routineForm.elements.monthDay.value=routine?.monthDay||new Date().getDate();updateRoutineScheduleFields();
   routineForm.elements.memo.value=routine?.memo||'';routineForm.elements.history.value=(routine?.history||[]).map(value=>localDateValue(new Date(value))).join('\n');
   $('#routine-form-title').textContent=routine?'ルーティーンを編集':'ルーティーンを追加';$('#save-routine').textContent=routine?'保存する':'追加する';showError('#routine-error','');routineDialog.showModal();routineForm.elements.name.focus();
 }
+function updateRoutineScheduleFields(){const type=routineForm.elements.scheduleType.value;for(const [field,kind] of [['frequencyDays','interval'],['weekday','weekly'],['monthDay','monthly']]){const input=routineForm.elements.namedItem(field);input.disabled=type!==kind;input.required=type===kind;$(`#routine-${kind}-fields`).hidden=type!==kind;}}
+routineForm.elements.scheduleType.addEventListener('change',updateRoutineScheduleFields);
 routineForm.addEventListener('submit',async event=>{
   event.preventDefault();if(saving||!routineForm.reportValidity())return;
   let routine;try{const values=Object.fromEntries(new FormData(routineForm));routine=createRoutine({...values,targetList:formState.targetList,history:parseRoutineHistory(values.history,formState.item?.history)},formState.item||{});}catch(error){showError('#routine-error',error.message);return;}
@@ -771,10 +814,10 @@ async function complete(id,completed){
 
 function csvCell(value){const text=value==null?'':String(value);return /[",\r\n]/.test(text)?`"${text.replaceAll('"','""')}"`:text;}
 function exportCsv(){
-  const rows=[['record_type','id','name','memo','timing','due_at','list','created_at','completed_at','routine_id','frequency_days','history','last_completed_at','routine_target','buy_timing','buy_date']];
+  const rows=[['record_type','id','name','memo','timing','due_at','list','created_at','completed_at','routine_id','frequency_days','history','last_completed_at','routine_target','buy_timing','buy_date','schedule_type','weekday','month_day']];
   for(const task of tasks)rows.push(['task',task.id,task.name,task.memo,task.timing,task.dueAt??'',task.list,task.createdAt,task.completedAt??'',task.routineId||'','','','','','','']);
   for(const template of templates)rows.push(['template',template.id,template.name,template.memo,'','','',template.createdAt,'','','','','','','','']);
-  for(const routine of routines)rows.push(['routine',routine.id,routine.name,routine.memo,'','','',routine.createdAt,'','',routine.frequencyDays,routine.history.join(';'),routine.lastCompletedAt??'',routine.targetList,'','']);
+  for(const routine of routines)rows.push(['routine',routine.id,routine.name,routine.memo,'','','',routine.createdAt,'','',routine.frequencyDays,routine.history.join(';'),routine.lastCompletedAt??'',routine.targetList,'','',routine.scheduleType||'interval',routine.weekday??'',routine.monthDay??'']);
   for(const wish of wishes)rows.push(['wish',wish.id,wish.name,wish.memo,'','','',wish.createdAt,'','','','','','',wish.buyTiming,wish.buyDate||'']);
   const blob=new Blob(['\ufeff'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`todo-${localDateValue(new Date())}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('CSVをエクスポートしました');
 }
@@ -786,7 +829,7 @@ function importedData(text){
     const oldId=get(row,'id'),existing={id:crypto.randomUUID(),createdAt:Number(get(row,'created_at'))||Date.now()};
     const history=get(row,'history').split(';').filter(Boolean).map(Number);
     if(history.some(value=>!Number.isFinite(value)))throw new Error('ルーティーンの完了履歴が正しくありません。');
-    const routine=createRoutine({name:get(row,'name'),memo:get(row,'memo'),frequencyDays:get(row,'frequency_days'),history,targetList:get(row,'routine_target')},existing);
+    const routine=createRoutine({name:get(row,'name'),memo:get(row,'memo'),frequencyDays:get(row,'frequency_days'),history,targetList:get(row,'routine_target'),scheduleType:get(row,'schedule_type')||'interval',weekday:get(row,'weekday')||'0',monthDay:get(row,'month_day')||'1'},existing);
     result.routines.push(routine);if(oldId)routineIds.set(oldId,routine.id);
   }
   for(const row of rows){const type=get(row,'record_type'),linkedId=routineIds.get(get(row,'routine_id')),existing={id:crypto.randomUUID(),createdAt:Number(get(row,'created_at'))||Date.now(),...(linkedId?{routineId:linkedId}:{})};
@@ -809,7 +852,7 @@ window.addEventListener('hashchange',render);document.addEventListener('visibili
 function updateConnection(){$('#connection-status').textContent=!navigator.onLine?'オフライン・端末に保存します':offlineReady?'オフラインでも使用できます':'オフラインの準備をしています';}
 window.addEventListener('online',updateConnection);window.addEventListener('offline',updateConnection);
 async function prepareOffline(){if(!('serviceWorker'in navigator))return;try{await navigator.serviceWorker.register('./sw.js',{scope:'./'});await navigator.serviceWorker.ready;offlineReady=true;$('#offline-readiness').textContent='オフラインの準備ができました。';updateConnection();}catch{$('#offline-readiness').textContent='オフラインの準備に失敗しました。オンラインで再読み込みしてください。';}}
-function registerTools(){const context=document.modelContext;if(!context?.registerTool)return;const definitions=[{name:'list_tasks',title:'タスク一覧を読む',description:'端末に保存されたタスクを読みます。',inputSchema:{type:'object',properties:{completed:{type:'boolean'},list:{type:'string',enum:['todo','shopping']}},additionalProperties:false},annotations:{readOnlyHint:true},execute:async(input={})=>{await refresh();const listName=input.list||'todo';return orderTasks(tasks,input.completed??false,listName,displayOrder[listName]);}},{name:'create_task',title:'タスクを追加',description:'端末に新しいタスクを保存します。',inputSchema:{type:'object',properties:{name:{type:'string'},memo:{type:'string'},timing:{type:'string',enum:['now','scheduled','later']},date:{type:'string'},time:{type:'string'},list:{type:'string',enum:['todo','shopping']}},required:['name','timing'],additionalProperties:false},annotations:{readOnlyHint:false},execute:async input=>{const task=createTask(input),nextOrder=displayOrderWithNewTask(task);await addTask(task,false,nextOrder);tasks.push(task);displayOrder=nextOrder;saveSnapshot();render();return task;}}];for(const tool of definitions){try{Promise.resolve(context.registerTool(tool)).catch(()=>{});}catch{}}}
+function registerTools(){const context=document.modelContext;if(!context?.registerTool)return;const definitions=[{name:'list_tasks',title:'タスク一覧を読む',description:'端末に保存されたタスクを読みます。',inputSchema:{type:'object',properties:{completed:{type:'boolean'},list:{type:'string',enum:['todo','shopping']}},additionalProperties:false},annotations:{readOnlyHint:true},execute:async(input={})=>{await refresh();const listName=input.list||'todo';return orderTasks(tasks,input.completed??false,listName,displayOrder[listName]);}},{name:'create_task',title:'タスクを追加',description:'端末に新しいタスクを保存します。',inputSchema:{type:'object',properties:{name:{type:'string'},memo:{type:'string'},timing:{type:'string',enum:['urgent','now','scheduled','later']},date:{type:'string'},time:{type:'string'},list:{type:'string',enum:['todo','shopping']}},required:['name','timing'],additionalProperties:false},annotations:{readOnlyHint:false},execute:async input=>{const task=createTask(input),nextOrder=displayOrderWithNewTask(task);await addTask(task,false,nextOrder);tasks.push(task);displayOrder=nextOrder;saveSnapshot();render();return task;}}];for(const tool of definitions){try{Promise.resolve(context.registerTool(tool)).catch(()=>{});}catch{}}}
 const startupSnapshot=loadSnapshot();
 if(startupSnapshot){tasks=startupSnapshot.tasks.map(normalizeTask);templates=startupSnapshot.templates;routines=(startupSnapshot.routines||[]).map(normalizeRoutine);wishes=startupSnapshot.wishes||[];displayOrder=normalizeDisplayOrder(startupSnapshot.displayOrder);ready=true;}
 render();updateConnection();
@@ -847,7 +890,7 @@ prepareOffline();
     <div class="dialog-heading"><h2 id="form-title">タスクを追加</h2><button type="button" class="icon-button close-task" aria-label="閉じる">×</button></div>
     <input id="task-name" name="name" maxlength="200" required autocomplete="off" aria-label="タスク名">
     <fieldset class="timing-field"><legend class="sr-only">登録する時期</legend><div class="timing-options">
-      <label><input type="radio" name="timing" value="now" checked><span>すぐ</span></label>
+      <label><input type="radio" name="timing" value="urgent"><span>緊急</span></label><label><input type="radio" name="timing" value="now" checked><span>すぐ</span></label>
       <label><input type="radio" name="timing" value="scheduled"><span>期限</span></label>
       <label><input type="radio" name="timing" value="later"><span>あとで</span></label>
     </div><div class="date-fields" id="date-fields" hidden><div><label class="field-caption" for="task-date">日付</label><input type="date" id="task-date" name="date"></div><div><label class="field-caption" for="task-time">時刻</label><input type="time" id="task-time" name="time"></div></div></fieldset>
@@ -857,9 +900,9 @@ prepareOffline();
 
   <dialog id="template-dialog" aria-labelledby="template-form-title"><form id="template-form"><div class="dialog-heading"><h2 id="template-form-title">テンプレートを追加</h2><button type="button" class="icon-button close-template" aria-label="閉じる">×</button></div><input name="name" maxlength="200" required autocomplete="off" aria-label="タスク名"><label for="template-memo">メモ</label><textarea id="template-memo" name="memo" rows="5" maxlength="10000"></textarea><p id="template-error" class="form-error" role="alert" hidden></p><div class="form-footer"><button type="button" class="secondary close-template">キャンセル</button><button type="submit" class="primary" id="save-template">追加する</button></div></form></dialog>
 
-  <dialog id="routine-dialog" aria-labelledby="routine-form-title"><form id="routine-form"><div class="dialog-heading"><h2 id="routine-form-title">ルーティーンを追加</h2><button type="button" class="icon-button close-routine" aria-label="閉じる">×</button></div><input name="name" maxlength="200" required autocomplete="off" aria-label="タスク名"><label for="routine-frequency">頻度（日数）</label><input type="number" id="routine-frequency" name="frequencyDays" min="1" max="3650" step="1" value="1" required><label for="routine-memo">メモ</label><textarea id="routine-memo" name="memo" rows="4" maxlength="10000"></textarea><label for="routine-history">直近の完了日付（最大10件・1行に1日）</label><textarea id="routine-history" name="history" rows="4" placeholder="2026-09-22"></textarea><p id="routine-error" class="form-error" role="alert" hidden></p><div class="form-footer"><button type="button" class="secondary close-routine">キャンセル</button><button type="submit" class="primary" id="save-routine">追加する</button></div></form></dialog>
+  <dialog id="routine-dialog" aria-labelledby="routine-form-title"><form id="routine-form"><div class="dialog-heading"><h2 id="routine-form-title">ルーティーンを追加</h2><button type="button" class="icon-button close-routine" aria-label="閉じる">×</button></div><input name="name" maxlength="200" required autocomplete="off" aria-label="タスク名"><label for="routine-schedule-type">繰り返し</label><select id="routine-schedule-type" name="scheduleType"><option value="interval">日数の間隔</option><option value="weekly">毎週</option><option value="monthly">毎月</option></select><div id="routine-interval-fields" class="routine-schedule-fields"><label for="routine-frequency">頻度（日数）</label><input type="number" id="routine-frequency" name="frequencyDays" min="1" max="3650" step="1" value="1" required></div><div id="routine-weekly-fields" class="routine-schedule-fields" hidden><label for="routine-weekday">曜日</label><select id="routine-weekday" name="weekday" disabled><option value="0">日曜日</option><option value="1">月曜日</option><option value="2">火曜日</option><option value="3">水曜日</option><option value="4">木曜日</option><option value="5">金曜日</option><option value="6">土曜日</option></select></div><div id="routine-monthly-fields" class="routine-schedule-fields" hidden><label for="routine-month-day">毎月の日付</label><input type="number" id="routine-month-day" name="monthDay" min="1" max="31" step="1" value="1" disabled><p class="schedule-note">指定した日がない月は月末になります。</p></div><label for="routine-memo">メモ</label><textarea id="routine-memo" name="memo" rows="4" maxlength="10000"></textarea><label for="routine-history">直近の完了日付（最大10件・1行に1日）</label><textarea id="routine-history" name="history" rows="4" placeholder="2026-09-22"></textarea><p id="routine-error" class="form-error" role="alert" hidden></p><div class="form-footer"><button type="button" class="secondary close-routine">キャンセル</button><button type="submit" class="primary" id="save-routine">追加する</button></div></form></dialog>
 
-  <dialog id="routine-done-dialog" aria-labelledby="routine-done-title"><form id="routine-done-form"><div class="dialog-heading"><h2 id="routine-done-title">済に追加</h2><button type="button" class="icon-button close-routine-done" aria-label="閉じる">×</button></div><input name="name" maxlength="200" required autocomplete="off" aria-label="タスク名"><fieldset class="timing-field"><legend class="sr-only">登録する時期</legend><div class="timing-options"><label><input type="radio" name="timing" value="now" checked><span>すぐ</span></label><label><input type="radio" name="timing" value="scheduled"><span>期限</span></label><label><input type="radio" name="timing" value="later"><span>あとで</span></label></div><div class="date-fields" id="routine-done-date-fields" hidden><div><label class="field-caption" for="routine-task-date">日付</label><input type="date" id="routine-task-date" name="date"></div><div><label class="field-caption" for="routine-task-time">時刻</label><input type="time" id="routine-task-time" name="time"></div></div></fieldset><label for="routine-task-memo">メモ</label><textarea id="routine-task-memo" name="memo" rows="4" maxlength="10000"></textarea><label for="routine-completed-date">完了日</label><input type="date" id="routine-completed-date" name="completedDate" required><p id="routine-done-error" class="form-error" role="alert" hidden></p><div class="form-footer"><button type="button" class="secondary close-routine-done">キャンセル</button><button type="submit" class="primary">追加する</button></div></form></dialog>
+  <dialog id="routine-done-dialog" aria-labelledby="routine-done-title"><form id="routine-done-form"><div class="dialog-heading"><h2 id="routine-done-title">済に追加</h2><button type="button" class="icon-button close-routine-done" aria-label="閉じる">×</button></div><input name="name" maxlength="200" required autocomplete="off" aria-label="タスク名"><fieldset class="timing-field"><legend class="sr-only">登録する時期</legend><div class="timing-options"><label><input type="radio" name="timing" value="urgent"><span>緊急</span></label><label><input type="radio" name="timing" value="now" checked><span>すぐ</span></label><label><input type="radio" name="timing" value="scheduled"><span>期限</span></label><label><input type="radio" name="timing" value="later"><span>あとで</span></label></div><div class="date-fields" id="routine-done-date-fields" hidden><div><label class="field-caption" for="routine-task-date">日付</label><input type="date" id="routine-task-date" name="date"></div><div><label class="field-caption" for="routine-task-time">時刻</label><input type="time" id="routine-task-time" name="time"></div></div></fieldset><label for="routine-task-memo">メモ</label><textarea id="routine-task-memo" name="memo" rows="4" maxlength="10000"></textarea><label for="routine-completed-date">完了日</label><input type="date" id="routine-completed-date" name="completedDate" required><p id="routine-done-error" class="form-error" role="alert" hidden></p><div class="form-footer"><button type="button" class="secondary close-routine-done">キャンセル</button><button type="submit" class="primary">追加する</button></div></form></dialog>
 
   <dialog id="wish-dialog" aria-labelledby="wish-form-title"><form id="wish-form"><div class="dialog-heading"><h2 id="wish-form-title">ほしいものを追加</h2><button type="button" class="icon-button close-wish" aria-label="閉じる">×</button></div><input name="name" maxlength="200" required autocomplete="off" aria-label="タスク名"><fieldset class="timing-field"><legend>買うタイミング</legend><div class="timing-options"><label><input type="radio" name="buyTiming" value="date" checked><span>日付</span></label><label><input type="radio" name="buyTiming" value="sale"><span>セール</span></label><label><input type="radio" name="buyTiming" value="considering"><span>悩み中</span></label></div><div id="wish-date-field" class="single-date-field"><label class="field-caption" for="wish-date">日付</label><input type="date" id="wish-date" name="buyDate"></div></fieldset><label for="wish-memo">メモ</label><textarea id="wish-memo" name="memo" rows="4" maxlength="10000"></textarea><p id="wish-error" class="form-error" role="alert" hidden></p><div class="form-footer"><button type="button" class="secondary close-wish">キャンセル</button><button type="submit" class="primary" id="save-wish">追加する</button></div></form></dialog>
 

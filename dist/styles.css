@@ -15,7 +15,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
-button, input, textarea { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
 button, a { touch-action: manipulation; }
 button { cursor: pointer; }
@@ -54,6 +54,12 @@ main { width: min(100% - 210px, 1140px); margin-left: 210px; padding: 28px clamp
 .task-row.overdue { background: #fff3f0; }
 .task-row.routine-task { background: #eaf4ef; box-shadow: inset 4px 0 0 #66a584; }
 .task-row.routine-row { background: #f4f9f6; }
+.task-row.urgent-task { background: #ffe0da; color: #842e24; box-shadow: inset 4px 0 0 #c84b39; }
+.task-row.urgent-task .timing-label { color: #a33225; }
+.task-row.later-task { background: #f0f1f2; color: #71777c; }
+.task-row.later-task .timing-label, .task-row.later-task .reorder-handle { color: #7c8388; }
+.task-row.later-task.routine-task { box-shadow: inset 4px 0 0 #a5b5ad; }
+.task-row.later-task .routine-last-badge { background: #e1e6e3; color: #67786f; }
 .task-row.completing { pointer-events: none; background: #b9dc7e; box-shadow: inset 5px 0 0 #638c38; animation: complete-away .6s ease forwards; }
 .task-row.completing > * { animation: complete-content-away .6s ease forwards; }
 @keyframes complete-away { 0%,25% { transform: translateX(0); } 100% { transform: translateX(12px); } }
@@ -106,7 +112,7 @@ dialog::backdrop { background: #132c2c66; backdrop-filter: blur(3px); }
 .dialog-heading h2 { font-size: 22px; margin: 0; }
 .icon-button { border: 0; border-radius: 50%; background: #f2f5f3; color: #6b7c72; min-width: 40px; min-height: 40px; font-size: 27px; line-height: 1; }
 form > label, legend { font-size: 14px; font-weight: 600; display: block; margin-bottom: 10px; }
-input, textarea { width: 100%; border: 1px solid #dbe3de; border-radius: 9px; background: #fff; color: #253737; font-size: 16px; padding: 13px 14px; min-height: 50px; line-height: 1.5; min-width: 0; }
+input, select, textarea { width: 100%; border: 1px solid #dbe3de; border-radius: 9px; background: #fff; color: #253737; font-size: 16px; padding: 13px 14px; min-height: 50px; line-height: 1.5; min-width: 0; }
 textarea { resize: vertical; }
 fieldset { border: 0; padding: 0; margin: 26px 0; min-width: 0; }
 legend { padding: 0; }
@@ -114,6 +120,9 @@ legend { padding: 0; }
 .date-fields > div { min-width: 0; }
 .field-caption { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 .timing-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.timing-options:has(input[name="timing"]) { grid-template-columns: repeat(4, 1fr); }
+.routine-schedule-fields { margin: 16px 0 24px; }
+.schedule-note { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
 .timing-options label { position: relative; }
 .timing-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .timing-options span { min-height: 48px; border: 1px solid #dbe3de; border-radius: 9px; display: grid; place-items: center; color: #607366; font-weight: 600; }

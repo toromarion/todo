@@ -39,10 +39,18 @@ test('completed tasks combine both lists and newest completion first',()=>{
   assert.deepEqual(orderTasks(tasks,true).map(t=>t.id),['b','a']);
 });
 
-test('manual order is applied independently after the default task order',()=>{
+test('manual order is preserved in the middle while later tasks stay last',()=>{
   const tasks=[{id:'a',timing:'now',list:'todo',createdAt:1,completedAt:null},{id:'b',timing:'later',list:'todo',createdAt:2,completedAt:null},{id:'c',timing:'scheduled',dueAt:3,list:'todo',createdAt:3,completedAt:null}];
-  assert.deepEqual(orderTasks(tasks,false,'todo',['b','a']).map(t=>t.id),['b','a','c']);
+  assert.deepEqual(orderTasks(tasks,false,'todo',['b','a']).map(t=>t.id),['a','c','b']);
   assert.deepEqual(orderTasks(tasks,false,'todo',['missing','a']).map(t=>t.id),['a','c','b']);
+});
+
+test('urgent is always first and later last in both lists, including legacy manual order',()=>{
+  for(const list of ['todo','shopping']){
+    const tasks=['later','now','urgent','scheduled'].map((timing,i)=>({id:timing,timing,list,createdAt:i+1,dueAt:timing==='scheduled'?100:null,completedAt:null}));
+    assert.deepEqual(orderTasks(tasks,false,list,['later','now','urgent','scheduled']).map(task=>task.id),['urgent','now','scheduled','later']);
+    const task=createTask({name:'緊急',timing:'urgent',list});assert.equal(normalizeTask(task).timing,'urgent');assert.equal(task.dueAt,null);
+  }
 });
 
 test('new immediate tasks go first while dated and later tasks go last',()=>{
