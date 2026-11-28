@@ -306,7 +306,7 @@ function orderWishes(wishes,manualOrder=[]){
 
 // db.js
 
-const DB_NAME = 'hibi-todo';
+const DB_NAME = 'todo/data';
 let connection;
 
 function openDatabase() {
@@ -548,10 +548,10 @@ function installReorderHandle(handle,row,container,onDrop,onActive){
 const $=selector=>document.querySelector(selector);
 const taskDialog=$('#task-dialog'),taskForm=$('#task-form'),templateDialog=$('#template-dialog'),templateForm=$('#template-form'),routineDialog=$('#routine-dialog'),routineForm=$('#routine-form'),routineDoneDialog=$('#routine-done-dialog'),routineDoneForm=$('#routine-done-form'),completionDialog=$('#completion-dialog'),completionForm=$('#completion-form'),wishDialog=$('#wish-dialog'),wishForm=$('#wish-form'),list=$('#task-list');
 let tasks=[],templates=[],routines=[],wishes=[],displayOrder={todo:[],shopping:[],templates:[],routines:[],shoppingRoutines:[],wishes:[]},expanded=new Set(),ready=false,saving=false,draftQueue=Promise.resolve(),toastTimer,offlineReady=false,taskFilters={todo:'all',shopping:'all'};
-const SNAPSHOT_KEY='todo-fast-start-v1';
+const SNAPSHOT_KEY='todo/fast-start-v1';
 let formState={mode:'create',item:null,returnView:'todo',list:'todo'},actionTarget=null;
 const pending=new Set();
-const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('hibi-todo-changes'):null;
+const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('todo/changes'):null;
 const views=new Set(['todo','shopping','done','templates','routines','shopping-routines','wishes']);
 const view=()=>{const name=location.hash.replace('#','');return views.has(name)?name:'todo';};
 const svg=paths=>`<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;

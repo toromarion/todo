@@ -18,7 +18,7 @@ try{
   const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/manifest.webmanifest`);
   await page.evaluate(()=>new Promise((resolve,reject)=>{
-    const request=indexedDB.open('hibi-todo',2);
+    const request=indexedDB.open('todo/data',2);
     request.onupgradeneeded=()=>{for(const name of ['tasks','templates','meta'])request.result.createObjectStore(name,{keyPath:name==='meta'?'key':'id'});};
     request.onerror=()=>reject(request.error);
     request.onsuccess=()=>{const tx=request.result.transaction('tasks','readwrite');tx.objectStore('tasks').add({id:'legacy-shopping',name:'以前の買い物',memo:'',timing:'now',dueAt:null,list:'shopping',createdAt:1,completedAt:null});tx.oncomplete=()=>{request.result.close();resolve();};tx.onerror=()=>reject(tx.error);};

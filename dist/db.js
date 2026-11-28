@@ -1,6 +1,6 @@
 import {isRoutineDue,routineTask,updateRoutineHistory} from './routine-model.js';
 
-const DB_NAME = 'hibi-todo';
+const DB_NAME = 'todo/data';
 let connection;
 
 export function openDatabase() {

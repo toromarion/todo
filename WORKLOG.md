@@ -1,5 +1,14 @@
 # Todo PWA 作業チェックポイント
 
+## 2026-11-28 GitHub Pages へ移行
+
+- 公開先を ChatGPT Sites から GitHub Pages（https://toromarion.github.io/todo/）へ移した。`main` に取り込むと `.github/workflows/deploy-pages.yml` が公開する。
+- 同じオリジンの kakeibo・practice-app とぶつからないよう、保存領域の名前を `todo/` 始まりに変更（IndexedDB `todo/data`、localStorage `todo/fast-start-v1`、BroadcastChannel `todo/changes`、キャッシュ `todo/sw-v22`）。今後は変えない。
+- Service Worker が消すのは `todo/sw-` で始まる自分のキャッシュだけ。`tests/storage-names.test.mjs` で確認する。
+- `.openai/hosting.json`（Sites の公開先設定）を削除。以下の Sites に関する記録は履歴として残す。
+- 見た目・機能・CSV形式は変更なし。Sites版のデータはCSVで移す（手動の並び順と入力途中の下書きはCSVに含まれない）。
+- 今後の作業ルールは `CLAUDE.md` を参照。
+
 ## 現在の依頼
 
 - 分類は「すぐ」「期限」「あとで」のいずれか1つを必須にする

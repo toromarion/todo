@@ -31,8 +31,8 @@ test('offline navigation and every app asset are served without a network reques
 test('failed shell download rejects installation; unrelated caches are retained',async()=>{
   const broken=setup('/todo/'); await assert.rejects(broken.event('install'));
   assert.equal([...broken.stores.values()][0].size,0);
-  const env=setup(); await env.caches.open('other-app'); await env.caches.open('hibi-todo-shell-old'); await env.event('install'); await env.event('activate');
-  assert.ok(env.stores.has('other-app')); assert.ok(!env.stores.has('hibi-todo-shell-old'));
+  const env=setup(); await env.caches.open('other-app'); await env.caches.open('todo/sw-old'); await env.event('install'); await env.event('activate');
+  assert.ok(env.stores.has('other-app')); assert.ok(!env.stores.has('todo/sw-old'));
 });
 test('non-GET and external requests are not intercepted',async()=>{
   const env=setup(); assert.equal(await env.event('fetch',{method:'POST',url:'https://example.test/todo/'}),undefined);
