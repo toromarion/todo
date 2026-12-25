@@ -64,6 +64,20 @@ export function setTaskCompleted(id,completed,completedAt=Date.now()){return tra
       routineRequest.onsuccess=()=>{if(routineRequest.result)routines.put(updateRoutineHistory(routineRequest.result,completed?updated.completedAt:previous.completedAt,!completed));};}
   };
 });}
+// スケジュールだけを書き換える。別の画面での完了や編集を、古い内容で上書きしない。
+export function setTaskSchedule(id,schedule){return transaction(['tasks'],'readwrite',(tx,set)=>{
+  const store=tx.objectStore('tasks'),request=store.get(id);
+  request.onsuccess=()=>{
+    if(!request.result){tx.abort();return;}
+    const updated={...request.result};if(schedule)updated.schedule=schedule;else delete updated.schedule;
+    store.put(updated);set(updated);
+  };
+});}
+// 削除の取り消し。その間に同じルーティーンから自動登録された未完了タスクがあれば、重複しないよう置き換える。
+export function restoreTask(task){return transaction(['tasks'],'readwrite',tx=>{
+  const store=tx.objectStore('tasks'),request=store.getAll();
+  request.onsuccess=()=>{if(task.routineId&&!task.completedAt)for(const item of request.result)if(item.routineId===task.routineId&&!item.completedAt)store.delete(item.id);store.put(task);};
+});}
 export function addCompletedRoutineTask(task,completedAt){return transaction(['tasks','routines'],'readwrite',(tx,set)=>{
   const request=tx.objectStore('routines').get(task.routineId);
   request.onsuccess=()=>{if(!request.result){tx.abort();return;}const completed={...task,completedAt};tx.objectStore('tasks').add(completed);tx.objectStore('routines').put(updateRoutineHistory(request.result,completedAt));set(completed);};

@@ -53,3 +53,13 @@ test('adding a wish to shopping commits the task, wish removal and display order
   assert.deepEqual(operations,[['add',{id:'task-from-wish'}],['delete','wish-one'],['put',{key:'display-order',value}]]);
   current.oncomplete();await saved;
 });
+test('scheduling changes only the schedule of the latest stored task',async()=>{
+  operations.length=0;const schedule={date:'2026-12-25',start:600,minutes:30};readResult={id:'one',name:'別の画面で編集済み',completedAt:5};
+  const saved=db.setTaskSchedule('one',schedule);await tick();assert.deepEqual(operations,[['put',{...readResult,schedule}]]);current.oncomplete();assert.deepEqual((await saved).schedule,schedule);
+  operations.length=0;readResult={id:'one',name:'A',schedule};const removed=db.setTaskSchedule('one',null);await tick();assert.deepEqual(operations,[['put',{id:'one',name:'A'}]]);current.oncomplete();await removed;
+  readResult=undefined;const missing=db.setTaskSchedule('gone',schedule);await assert.rejects(missing);
+});
+test('restoring a deleted routine task replaces an automatic duplicate',async()=>{
+  operations.length=0;store.getAll=()=>{const request={result:[{id:'auto',routineId:'r',completedAt:null},{id:'done',routineId:'r',completedAt:5},{id:'other',completedAt:null}]};queueMicrotask(()=>request.onsuccess());return request;};
+  const task={id:'mine',routineId:'r',completedAt:null},saved=db.restoreTask(task);await tick();assert.deepEqual(operations,[['delete','auto'],['put',task]]);current.oncomplete();await saved;
+});

@@ -1,7 +1,7 @@
 // toromarion.github.io は他のアプリ（kakeibo、practice-app など）と同じオリジンを共有する。
 // キャッシュ名は必ず "todo/sw-" で始め、消すのも自分の古いキャッシュだけにする。
 const PREFIX = 'todo/sw-';
-const CACHE = `${PREFIX}v22`;
+const CACHE = `${PREFIX}v23`;
 // ページは正規URL ./ だけを取得して保存する（配信先によっては index.html が ./ へ転送されるため）。
 // ./ と ./index.html のどちらへの移動にも、下の fetch 処理で同じ保存済みページを返す。
 const ASSETS = ['./','./manifest.webmanifest','./icons/icon.svg','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png'];

@@ -1,5 +1,11 @@
 # Todo PWA 作業チェックポイント
 
+## 2026-12-25 スケジュール画面を追加
+
+- 試作で利用者の確認を取り、おすすめ案で実装：タスクだけを置く、1タスク1か所、月は「点と一覧」、CSV末尾に3列。
+- タスクに `schedule` を追加。データベースの版は4のまま。キャッシュは `todo/sw-v23`。
+- `scripts/test-schedule-browser.mjs` で、指の操作、取り消し、CSVの往復、以前のCSVの読み込みを確認。iPhone実機は未確認。
+
 ## 2026-11-28 GitHub Pages へ移行
 
 - 公開先を ChatGPT Sites から GitHub Pages（https://toromarion.github.io/todo/）へ移した。`main` に取り込むと `.github/workflows/deploy-pages.yml` が公開する。
