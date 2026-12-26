@@ -1,10 +1,13 @@
+import {normalizeSchedule} from './schedule-model.js';
+
 export function localDateValue(date) {
   return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 }
 
 export function normalizeTask(task) {
   const timing = ['urgent','now','scheduled','later'].includes(task?.timing) ? task.timing : Number.isFinite(task?.dueAt) ? 'scheduled' : 'later';
-  return {...task, timing, dueAt: timing === 'scheduled' && Number.isFinite(task?.dueAt) ? task.dueAt : null, list: task?.list === 'shopping' ? 'shopping' : 'todo'};
+  const {schedule:savedSchedule,...rest} = task || {}, schedule = normalizeSchedule(savedSchedule);
+  return {...rest, ...(schedule?{schedule}:{}), timing, dueAt: timing === 'scheduled' && Number.isFinite(task?.dueAt) ? task.dueAt : null, list: task?.list === 'shopping' ? 'shopping' : 'todo'};
 }
 
 function dueFromInput(input) {
@@ -24,7 +27,8 @@ export function createTask(input, existing = {}) {
     id: existing.id || crypto.randomUUID(), name: input.name.trim(), memo: input.memo || '', timing: input.timing,
     dueAt, list: input.list === 'shopping' ? 'shopping' : existing.list === 'shopping' ? 'shopping' : 'todo',
     createdAt: Number.isFinite(existing.createdAt) ? existing.createdAt : Date.now(), completedAt: existing.completedAt ?? null,
-    ...(existing.routineId ? {routineId:existing.routineId} : {})
+    ...(existing.routineId ? {routineId:existing.routineId} : {}),
+    ...(normalizeSchedule(existing.schedule) ? {schedule:normalizeSchedule(existing.schedule)} : {})
   };
 }
 
